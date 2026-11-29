@@ -21,6 +21,8 @@ def _guardar(proveedor,operacion,identificador,decisiones,version,campos,al_guar
     else:
         mensaje=f"{salida['resultados_incorporados']} resultados guardados · {salida['vinculados']} fichas vinculadas · {salida['creados']} fichas nuevas."
         if salida['pendientes']:mensaje+=f" Quedan {salida['pendientes']} embarcaciones para revisar o guardar."
+        if salida.get('incidencias'):
+            st.session_state['revision_incidencias_guardado'] = salida['incidencias']
     al_guardar(mensaje)
 
 
@@ -28,6 +30,11 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
     """Devuelve los IDs del único caso que requiere el formulario individual."""
     imp=revision['importacion'];ident=imp['id_importacion']
     prefijo=f'revision_guiada_{proveedor}_{ident}'
+    incidencias = st.session_state.pop('revision_incidencias_guardado', [])
+    if incidencias:
+        st.warning('Estas embarcaciones siguen pendientes. Las demás se han guardado completas.')
+        st.dataframe(pd.DataFrame([{'Puesto':i['puesto'],'Participantes':i['nombres'],
+            'Qué hay que revisar':i['motivo']} for i in incidencias]),hide_index=True,width='stretch')
     version=resultados.version_resultados(revision)
     try:
         resumen=lectura((proveedor,'revision_lotes',ident,version),servicio.cargar_resumen,motor,ident)
@@ -39,6 +46,15 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
         st.caption('Se mantiene el criterio 0,75. Las coincidencias ambiguas, nombres abreviados y equipos incompletos siguen pendientes.')
         if umbral>.75:st.warning('Un umbral más alto permite más altas, pero aumenta el riesgo de duplicados.')
     plan=servicio.plan_revision_rapida(revision,resumen,umbral,campos)
+    if (plan['preparadas'] and not plan['error_regata'] and
+            imp['estado'] in ('recibida','extraida','en_revision','parcialmente_importada')):
+        try:
+            plan=lectura((proveedor,'prevalidacion',ident,plan['version']),servicio.prevalidar_plan,
+                motor,ident,plan['version'],umbral,campos)
+        except (SQLAlchemyError,KeyError,OSError,ValidacionError,ConflictoError) as error:
+            st.error(str(error) if isinstance(error,(ValidacionError,ConflictoError)) else
+                'No se pudo comprobar el lote. Pulsa Actualizar revisión antes de guardar.')
+            return None
     incorporadas=sum(f['estado']=='importada' for f in revision['filas'])
     a,b,c=st.columns(3)
     a.metric('Resultados incorporados',incorporadas)
@@ -55,6 +71,7 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
     if ruta=='resumen':
         st.subheader('Resultados preparados')
         st.caption('Revisa la propuesta y deja marcadas las embarcaciones que quieres incorporar. El botón vincula las fichas existentes, crea las nuevas y guarda sus resultados juntos.')
+        st.caption('Las decisiones de nombres se recuerdan para el mismo club. Se comprueban edades, unidades y resultados existentes antes de ofrecer el guardado; los casos dudosos siguen pendientes.')
         filas=plan['preparadas']
         if filas:
             marco=pd.DataFrame([{'Guardar':True,'Puesto':f['puesto'],'Participantes en la clasificación':f['nombres'],

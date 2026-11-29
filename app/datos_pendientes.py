@@ -24,7 +24,7 @@ def agrupar(filas):
     return list(grupos.values())
 
 
-def mostrar(proveedor,motor,lectura,*,priorizar_nacimiento=False,permitir_edicion=False):
+def mostrar(proveedor,motor,lectura,*,priorizar_nacimiento=False,permitir_edicion=False,pagina_edicion=None):
     with st.expander('Datos personales pendientes · por federación y club',expanded=True):
         st.caption('Todas las fichas de la base seleccionada, no solo esta clasificación. '
                    'TEMP-, TEST-, STDEMO y PRUEBA identifican documentos provisionales o de prueba. '
@@ -64,13 +64,13 @@ def mostrar(proveedor,motor,lectura,*,priorizar_nacimiento=False,permitir_edicio
             'Federación':f['federacion'] or 'Sin federación','Club':f['club'] or 'Sin club',
             'DNI pendiente':'Sí' if f['sin_dni'] else 'No',
             'Nacimiento pendiente':'Sí' if f['sin_nacimiento'] else 'No'} for f in elegidas]),hide_index=True,width='stretch')
-        pendientes={f['dni']:f for f in elegidas if f['sin_nacimiento']}
+        pendientes={f['dni']:f for f in elegidas}
         if permitir_edicion and pendientes:
-            from app.calidad_fichas import editar_nacimiento
-            st.subheader('Completar fecha de nacimiento')
+            from app.gestion_deportistas import acceso_edicion
+            st.subheader('Completar ficha')
             clave='calidad_persona_'+proveedor
             if st.session_state.get(clave) not in pendientes:
                 st.session_state.pop(clave,None)
-            dni=st.selectbox('Ficha con nacimiento pendiente',list(pendientes),key=clave,
+            dni=st.selectbox('Ficha que deseas completar',list(pendientes),key=clave,
                 format_func=lambda d:pendientes[d]['nombre']+' '+pendientes[d]['apellidos']+' · '+(pendientes[d]['club'] or 'Sin club')+' · '+d)
-            editar_nacimiento(proveedor,dni)
+            acceso_edicion(proveedor,dni,pagina_edicion,etiqueta='Editar ficha',clave='pendientes_editar_'+proveedor)

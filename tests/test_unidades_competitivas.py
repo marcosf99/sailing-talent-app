@@ -15,7 +15,7 @@ class PruebasUnidades(unittest.TestCase):
             c.exec_driver_sql('PRAGMA foreign_keys=ON')
             for sql in [
                 'CREATE TABLE clase(id_clase INTEGER PRIMARY KEY,nombre TEXT,numero_tripulantes INTEGER)',
-                "INSERT INTO clase VALUES (1,'Optimist',1),(2,'420',2),(3,'ILCA 4',1),(4,'Otro',3)",
+                "INSERT INTO clase VALUES (1,'Optimist',1),(2,'420',2),(3,'ILCA 4',1),(4,'Otro',3),(5,'ILCA 6',1)",
                 'CREATE TABLE deportista(dni TEXT PRIMARY KEY,nombre TEXT,apellidos TEXT,fecha_nacimiento DATE)',
                 "INSERT INTO deportista VALUES ('D1','Ana','Lago','2012-01-01'),('D2','Brais','Rey','2011-02-01'),('D3','Iago','Vidal',NULL)",
                 'CREATE TABLE unidad_competitiva(id_unidad INTEGER PRIMARY KEY,fecha_inicio DATE NOT NULL,fecha_fin DATE,id_clase INTEGER REFERENCES clase)',
@@ -117,21 +117,44 @@ class PruebasUnidades(unittest.TestCase):
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
         self.assertEqual(edades.pendientes_por_edad(self.engine,date(2026,12,31)),[])
 
-    def test_limite_es_ano_14_no_el_cumpleanos(self):
-        self.assertEqual(edades.limite_edad('Optimist',date(2012,12,30)),date(2026,12,31))
-        self.assertEqual(edades.limite_edad('Optimist',date(2012,1,1)),date(2026,12,31))
-        self.assertEqual(edades.limite_edad('Optimist',date(2012,2,29)),date(2026,12,31))
-        self.assertIsNone(edades.fin_vencido(date(2026,12,31),date(2026,12,31)))
-        self.assertEqual(edades.fin_vencido(date(2026,12,31),date(2027,1,1)),date(2026,12,31))
+    def test_limite_es_ano_15_no_el_cumpleanos(self):
+        for nacimiento in (date(2012,12,30),date(2012,1,1),date(2012,2,29)):
+            self.assertEqual(edades.limite_edad('Optimist',nacimiento),date(2027,12,31))
+        self.assertIsNone(edades.fin_vencido(date(2027,12,31),date(2027,12,31)))
+        self.assertEqual(edades.fin_vencido(date(2027,12,31),date(2028,1,1)),date(2027,12,31))
+
+    def test_ilca4_ultima_temporada_17_y_rechazo_desde_ano_18(self):
+        for nacimiento in (date(2009,1,1),date(2009,12,31)):
+            self.assertEqual(edades.limite_edad('ILCA 4',nacimiento),date(2026,12,31))
+            self.assertEqual(edades.validar_edad('ILCA 4',[{'fecha_nacimiento':nacimiento}],date(2026,12,31)),date(2026,12,31))
+            with self.assertRaisesRegex(s.ValidacionError,'ILCA 4.*17'):
+                edades.validar_edad('ILCA 4',[{'fecha_nacimiento':nacimiento}],date(2027,1,1))
+        self.assertIsNone(edades.limite_edad('ILCA 4',None))
+
+    def test_ilca4_cierre_vencido_y_no_programa_fin_futuro(self):
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
+        ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
+        self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
+        self.assertEqual(edades.cerrar_vencidas(self.engine,date(2026,12,31))['cerradas'],[])
+        self.assertEqual(edades.cerrar_vencidas(self.engine,date(2027,1,1))['cerradas'],[ident])
+        self.assertEqual(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'],'2026-12-31')
+
+    def test_ilca4_nacimiento_desconocido_y_cierre_manual_conservados(self):
+        s.crear_unidad(self.engine,{**self.campos,'id_clase':3,'patron':'D3'})
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
+        ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
+        s.finalizar_unidad(self.engine,ident,date(2026,5,1))
+        self.assertEqual(edades.cerrar_vencidas(self.engine,date(2027,1,1))['cerradas'],[])
+        self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva WHERE id_unidad=1')[0]['fecha_fin'])
 
     def test_cierre_por_edad_solo_cuando_ha_vencido(self):
         ident=s.crear_unidad(self.engine,self.campos)
         self.assertEqual(edades.cerrar_vencidas(self.engine,date(2026,11,11))['cerradas'],[])
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
-        resultado=edades.cerrar_vencidas(self.engine,date(2027,1,1))
+        resultado=edades.cerrar_vencidas(self.engine,date(2028,1,1))
         self.assertEqual(resultado['cerradas'],[ident])
-        self.assertEqual(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'],'2026-12-31')
-        self.assertEqual(edades.cerrar_vencidas(self.engine,date(2027,1,2))['cerradas'],[])
+        self.assertEqual(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'],'2027-12-31')
+        self.assertEqual(edades.cerrar_vencidas(self.engine,date(2028,1,2))['cerradas'],[])
 
     def test_cierre_manual_anterior_no_se_sobrescribe(self):
         ident=s.crear_unidad(self.engine,self.campos)
@@ -141,13 +164,13 @@ class PruebasUnidades(unittest.TestCase):
 
     def test_sin_nacimiento_y_otras_clases_no_cierran_por_edad(self):
         s.crear_unidad(self.engine,{**self.campos,'patron':'D3'})
-        s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
+        s.crear_unidad(self.engine,{**self.campos,'id_clase':5})
         self.assertEqual(edades.cerrar_vencidas(self.engine,date(2035,1,1))['cerradas'],[])
         self.assertTrue(all(u['fecha_fin'] is None for u in self.consulta('SELECT fecha_fin FROM unidad_competitiva')))
 
     def test_edad_incompatible_no_crea_unidad(self):
         with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2011-12-30' WHERE dni='D1'")
+            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2010-12-30' WHERE dni='D1'")
         with self.assertRaisesRegex(s.ValidacionError,'Optimist'):
             s.crear_unidad(self.engine,self.campos)
         self.assertEqual(self.consulta('SELECT * FROM unidad_competitiva'),[])
@@ -155,15 +178,16 @@ class PruebasUnidades(unittest.TestCase):
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
 
     def test_unidad_historica_optimist_con_limite_ya_pasado(self):
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2010-02-01' WHERE dni='D2'")
         s.crear_unidad(self.engine,{**self.campos,'patron':'D2','fecha_inicio':date(2025,1,1)})
         self.assertEqual(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'],'2025-12-31')
 
     def test_cierre_edad_preserva_resultados_incompatibles_y_avisa(self):
         ident=s.crear_unidad(self.engine,self.campos)
         with self.engine.begin() as c:
-            c.exec_driver_sql("INSERT INTO competicion VALUES (1,'2027-01-03')")
+            c.exec_driver_sql("INSERT INTO competicion VALUES (1,'2028-01-03')")
             c.execute(text('INSERT INTO participa_en VALUES (:u,1,2)'),{'u':ident})
-        resultado=edades.cerrar_vencidas(self.engine,date(2027,1,4))
+        resultado=edades.cerrar_vencidas(self.engine,date(2028,1,4))
         self.assertEqual(resultado['cerradas'],[])
         self.assertEqual(len(resultado['incidencias']),1)
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
@@ -171,9 +195,9 @@ class PruebasUnidades(unittest.TestCase):
 
     def test_cierre_edad_no_deja_fin_anterior_inicio(self):
         with self.engine.begin() as c:
-            c.exec_driver_sql("INSERT INTO unidad_competitiva VALUES (1,'2027-01-01',NULL,1)")
+            c.exec_driver_sql("INSERT INTO unidad_competitiva VALUES (1,'2028-01-01',NULL,1)")
             c.exec_driver_sql("INSERT INTO forma_parte VALUES ('D1',1,'Patron')")
-        resultado=edades.cerrar_vencidas(self.engine,date(2027,1,4))
+        resultado=edades.cerrar_vencidas(self.engine,date(2028,1,4))
         self.assertEqual(resultado['cerradas'],[])
         self.assertEqual(len(resultado['incidencias']),1)
 

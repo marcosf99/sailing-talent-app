@@ -123,10 +123,11 @@ def _bloques_sailti(pagina, inicio, fin, desde, hasta):
     for c in pagina.chars:
         if not (inicio <= c['x0'] < fin and desde <= c['top'] <= hasta):
             continue
-        if not lineas or abs(c['top']-lineas[-1]['top']) > .05:
-            lineas.append({'top':c['top'],'texto':c['text'], 'size':c.get('size',7.5)})
+        if not lineas or abs(c['top']-lineas[-1]['top']) > .05 or c.get('fontname','')!=lineas[-1]['font'] or c['x0']-lineas[-1]['x1']>max(6,c.get('size',7.5)*1.5):
+            lineas.append({'top':c['top'],'texto':c['text'], 'size':c.get('size',7.5),'x1':c.get('x1',c['x0']),'font':c.get('fontname','')})
         else:
             lineas[-1]['texto'] += c['text']
+            lineas[-1]['x1']=c.get('x1',c['x0'])
     # Sailti dibuja todas las líneas de una persona antes de empezar la siguiente.
     # Las continuaciones avanzan 1,08 veces el tamaño de letra; el siguiente
     # miembro inicia otro flujo, aunque visualmente se solape con el anterior.
@@ -154,11 +155,18 @@ def extraer_pdf(contenido):
         with pdfplumber.open(BytesIO(contenido)) as pdf:
             if not 1 <= len(pdf.pages) <= MAX_PAGINAS:
                 raise ValidacionError('El documento debe tener entre 1 y 50 páginas.')
-            for numero, pagina in enumerate(pdf.pages, 1):
+            for pagina in pdf.pages:
                 if pagina.width > 3000 or pagina.height > 3000 or min(pagina.width, pagina.height) <= 0:
                     raise ValidacionError('El tamaño de página no es compatible con esta vista previa.')
                 if len(pagina.chars) > 200000:
                     raise ValidacionError('La página contiene demasiado texto para analizarla con seguridad.')
+            from services import formatos_clasificacion
+            primera=pdf.pages[0].dedupe_chars().extract_words(x_tolerance=1,y_tolerance=2)
+            perfil=formatos_clasificacion._cabecera(pdf.pages[0],primera,__import__(__name__,fromlist=['']))
+            if perfil and (perfil['perfil']!='sailwave' or any(_normalizar(p['text']) in ('rank','col','crew') for p in primera)):
+                alternativa=formatos_clasificacion.extraer(pdf,__import__(__name__,fromlist=['']),resultado['huella'])
+                if alternativa is not None:return alternativa
+            for numero, pagina in enumerate(pdf.pages, 1):
                 palabras = pagina.dedupe_chars().extract_words(x_tolerance=1, y_tolerance=2)
                 encabezado = _encabezado(palabras)
                 if not resultado['columnas']:
@@ -202,8 +210,10 @@ def extraer_pdf(contenido):
                 crew = next((i for i,c in enumerate(resultado['columnas']) if _normalizar(c['nombre'])=='crew / club'),None)
                 bloques = []
                 if crew is not None:
-                    bloques = _bloques_sailti(pagina,limites[crew],limites[crew+1],desde,
-                        max(reglas) if reglas else pagina.height-40)
+                    # Sailti puede dibujar la continuación del último club por
+                    # debajo del borde de la tabla. Se asigna por el inicio del
+                    # flujo, pero no se recorta el resto del nombre o del club.
+                    bloques = _bloques_sailti(pagina,limites[crew],limites[crew+1],desde,pagina.height)
                 for j, ancla in enumerate(anclas):
                     celdas = {c['id']: [] for c in resultado['columnas']}
                     for palabra in palabras:
@@ -306,7 +316,7 @@ def mapear_filas(extraccion, mapeo, modo_nombres='manual'):
         raise ValidacionError('Selecciona las columnas de posición general y puntos.')
     if mapeo['posicion_general'] == mapeo['puntos']:
         raise ValidacionError('Posición general y puntos deben ser columnas distintas.')
-    if modo_nombres not in ('manual', 'nombre_club','dobles_escora','dobles_sailti'):
+    if modo_nombres not in ('manual', 'nombre_club','dobles_escora','dobles_sailti','automatico'):
         raise ValidacionError('Selecciona un modo válido para revisar los nombres.')
     if modo_nombres=='dobles_sailti' and not any(c['id']==mapeo.get('participantes') and _normalizar(c['nombre'])=='crew / club' for c in extraccion['columnas']):
         raise ValidacionError('Para el formato Sailti selecciona Crew / Club como columna de tripulación.')
@@ -316,14 +326,31 @@ def mapear_filas(extraccion, mapeo, modo_nombres='manual'):
             return fuente['celdas'].get(mapeo.get(campo), '')
         miembros = []
         lineas = [l.strip() for l in valor('participantes').splitlines() if l.strip()]
-        if modo_nombres == 'nombre_club' and lineas:
+        avisos = list(fuente.get('avisos_extraccion',[]))
+        if modo_nombres=='automatico' and mapeo.get('participantes')=='c2' and 'participantes_estructurados' in fuente:
+            miembros=[dict(p) for p in fuente['participantes_estructurados']]
+        elif modo_nombres == 'nombre_club' and 'bloques_sailti' in fuente:
+            bloques=fuente['bloques_sailti']
+            if len(bloques)==1 and _nombre_sailti(bloques[0]):
+                partes=bloques[0].split('/')
+                apellidos,nombre=partes[0].split(',',1)
+                miembros=[dict(nombre_original=partes[0].strip(),nombre_propuesto=nombre.strip(),
+                    apellidos_propuestos=apellidos.strip(),club_original=partes[1].strip() if len(partes)>1 else None)]
+            else:
+                avisos.append('No se pudo separar con seguridad el nombre y el club de Sailti. Revisa la identidad manualmente.')
+        elif modo_nombres == 'nombre_club' and lineas:
             miembros.append({'nombre_original': lineas[0], 'club_original': ' '.join(lineas[1:]) or None})
-        avisos = []
         if modo_nombres.startswith('dobles_'):
             miembros,avisos = _dobles(lineas,modo_nombres,fuente)
+        for miembro in miembros:
+            if _normalizar(miembro.get('club_original') or '') in ('ind','independiente'):
+                # Es una ausencia explícita de afiliación, no un club nuevo.
+                # La celda publicada se conserva íntegra en datos_originales.
+                miembro['club_original']=None
         salida.append({'numero_fila': fuente['numero_fila'], 'pagina_origen': fuente['pagina_origen'],
                        'datos_originales': {'columnas': {c['id']: c['nombre'] for c in extraccion['columnas']},
                                            'celdas': dict(fuente['celdas']),
+                                           **({k:fuente[k] for k in ('perfil','celdas_fuente','flota_original','puesto_original','seccion_original') if k in fuente}),
                                            **({'avisos_extraccion':avisos} if avisos else {})},
                        'posicion_general': convertir_posicion(valor('posicion_general')),
                        'puntos': convertir_puntos(valor('puntos')),

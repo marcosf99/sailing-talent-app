@@ -1,12 +1,14 @@
-"""Criterio de edad de la aplicación: Optimist hasta el año en que cumple 14."""
+"""Límites del proyecto: Optimist hasta el año de los 15; ILCA 4 hasta los 17."""
 from datetime import date
 from sqlalchemy import Date, text
 from services.deportistas import ValidacionError
 
+EDADES_MAXIMAS={'optimist':15,'ilca 4':17}
 
 def limite_edad(clase, nacimiento):
-    if clase.strip().casefold() == 'optimist' and nacimiento is not None:
-        return date(nacimiento.year + 14, 12, 31)
+    edad=EDADES_MAXIMAS.get(' '.join(clase.casefold().split()))
+    if edad is not None and nacimiento is not None:
+        return date(nacimiento.year + edad, 12, 31)
     return None
 
 
@@ -15,7 +17,8 @@ def validar_edad(clase, personas, inicio, fin=None):
     conocidos = [f for f in limites if f is not None]
     limite = min(conocidos) if conocidos else None
     if limite and (inicio > limite or (fin is not None and fin > limite)):
-        raise ValidacionError('La edad no es compatible con Optimist: solo se admite hasta el 31 de diciembre del año en que cumple 14. Revisa la clase, el nacimiento o las fechas.')
+        edad=EDADES_MAXIMAS[' '.join(clase.casefold().split())]
+        raise ValidacionError(f'La edad no es compatible con {clase}: solo se admite hasta el 31 de diciembre del año en que cumple {edad}. Revisa la clase, el nacimiento o las fechas.')
     return limite
 
 
@@ -26,11 +29,11 @@ def fin_vencido(limite, hoy=None):
 
 def _pendientes(conexion, hoy):
     filas = conexion.execute(text('''
-        SELECT u.id_unidad, u.fecha_inicio, d.dni, d.fecha_nacimiento
+        SELECT u.id_unidad, u.fecha_inicio, c.nombre AS clase, fp.rol, d.dni, d.fecha_nacimiento
         FROM public.unidad_competitiva u JOIN public.clase c ON c.id_clase=u.id_clase
         LEFT JOIN public.forma_parte fp ON fp.id_unidad=u.id_unidad
         LEFT JOIN public.deportista d ON d.dni=fp.dni_deportista
-        WHERE u.fecha_fin IS NULL AND LOWER(TRIM(c.nombre))='optimist'
+        WHERE u.fecha_fin IS NULL AND LOWER(TRIM(c.nombre)) IN ('optimist','ilca 4')
         ORDER BY u.id_unidad
     ''').columns(fecha_inicio=Date(), fecha_nacimiento=Date())).mappings().all()
     grupos = {}
@@ -39,9 +42,9 @@ def _pendientes(conexion, hoy):
     salida = []
     for miembros in grupos.values():
         # No inferir el cierre de una unidad individual con composición anómala.
-        if len(miembros) == 1:
+        if len(miembros) == 1 and miembros[0]['dni'] and miembros[0]['rol']=='Patron':
             f = miembros[0]
-            limite = limite_edad('Optimist', f['fecha_nacimiento'])
+            limite = limite_edad(f['clase'], f['fecha_nacimiento'])
             if fin_vencido(limite, hoy):
                 salida.append(dict(f, limite=limite))
     return salida
@@ -57,11 +60,11 @@ def cerrar_vencidas(engine, hoy=None):
     hoy = hoy or date.today()
     cerradas, incidencias = [], []
     with engine.begin() as conexion:
-        conexion.execute(text("SELECT id_clase FROM public.clase WHERE LOWER(TRIM(nombre))='optimist' ORDER BY id_clase FOR UPDATE"))
+        conexion.execute(text("SELECT id_clase FROM public.clase WHERE LOWER(TRIM(nombre)) IN ('optimist','ilca 4') ORDER BY id_clase FOR UPDATE"))
         for candidata in _pendientes(conexion, hoy):
             persona = conexion.execute(text('SELECT fecha_nacimiento FROM public.deportista WHERE dni=:dni FOR UPDATE')
                                        .columns(fecha_nacimiento=Date()), {'dni': candidata['dni']}).mappings().first()
-            limite = limite_edad('Optimist', persona['fecha_nacimiento']) if persona else None
+            limite = limite_edad(candidata['clase'], persona['fecha_nacimiento']) if persona else None
             if not fin_vencido(limite, hoy):
                 continue
             unidad = conexion.execute(text('SELECT fecha_inicio, fecha_fin FROM public.unidad_competitiva WHERE id_unidad=:id FOR UPDATE')
@@ -72,7 +75,7 @@ def cerrar_vencidas(engine, hoy=None):
                 FROM public.participa_en p JOIN public.competicion c ON c.id_competicion=p.id_competicion
                 WHERE p.id_unidad=:id''').columns(ultima=Date()), {'id': candidata['id_unidad']}).scalar_one()
             if unidad['fecha_inicio'] > limite or (ultima and ultima > limite):
-                incidencias.append(f'Unidad {candidata["id_unidad"]}: fechas o resultados posteriores al límite de Optimist. Requiere revisión antes del cierre por edad.')
+                incidencias.append(f'Unidad {candidata["id_unidad"]} · {candidata["clase"]}: fechas o resultados posteriores al límite de edad. Requiere revisión antes del cierre por edad.')
                 continue
             conexion.execute(text('UPDATE public.unidad_competitiva SET fecha_fin=:fin WHERE id_unidad=:id'),
                              {'fin': limite, 'id': candidata['id_unidad']})

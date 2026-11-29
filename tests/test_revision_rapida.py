@@ -88,6 +88,16 @@ class RevisionRapida(unittest.TestCase):
         self.assertEqual(self.plan['preparadas'],[])
         self.assertEqual(self.db.contar('deportista'),2)
 
+    def test_club_ausente_en_la_fuente_permanece_nulo_sin_bloquear_el_alta(self):
+        self.crear()
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE participante_importado SET club_original=NULL,id_club_identificado=NULL WHERE nombre_original LIKE 'Úrsula%'")
+        self.actualizar()
+        self.assertEqual(len(self.plan['preparadas']),1)
+        self.assertEqual(self.guardar()['creados'],1)
+        with self.engine.connect() as c:
+            self.assertIsNone(c.execute(text("SELECT id_club FROM deportista WHERE dni LIKE 'TEMP-%'")).scalar_one())
+
     def test_dos_fichas_existentes_no_crean_deportistas(self):
         self.crear(nombres=('Ana Pérez','Luis Lago'))
         salida=self.guardar()

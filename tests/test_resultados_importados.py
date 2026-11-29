@@ -96,8 +96,8 @@ class ResultadosImportados(unittest.TestCase):
         self.assertEqual(self.contar('competicion'), 1)
         self.assertEqual(self.contenido(ident)['filas'][0]['id_competicion_confirmada'], 1)
 
-    def test_lote_con_puestos_o_deportistas_repetidos_no_se_guarda(self):
-        for dni, puesto in [('D2', 1), ('D1', 2)]:
+    def test_lote_con_deportista_en_dos_embarcaciones_no_se_guarda(self):
+        for dni, puesto in [('D1', 2)]:
             with self.subTest(dni=dni, puesto=puesto):
                 ident = self.db.crear(filas=[self.db.filas[0], {**self.db.filas[0],
                     'numero_fila': 2, 'posicion_general': puesto}])
@@ -144,14 +144,21 @@ class ResultadosImportados(unittest.TestCase):
         self.assertEqual(self.contar('unidad_competitiva'),2)
         self.assertEqual(self.contar('participa_en'),1)
 
-    def test_puestos_duplicados_bloqueados_tambien_en_lotes_distintos(self):
+    def test_empates_publicados_permitidos_tambien_en_lotes_distintos(self):
         self.confirmar();self.aplicar()
         otro = self.db.crear()
         self.confirmar(dni='D2', ident=otro)
-        with self.assertRaises(ConflictoError): self.aplicar(ident=otro)
-        self.assertEqual(self.contar('participa_en'), 1)
-        self.assertEqual(self.contar('unidad_competitiva'), 1)
-        self.assertIsNone(self.contenido(otro)['importacion']['id_competicion'])
+        self.aplicar(ident=otro)
+        self.assertEqual(self.contar('participa_en'), 2)
+        self.assertEqual(self.contar('unidad_competitiva'), 2)
+        self.assertIsNotNone(self.contenido(otro)['importacion']['id_competicion'])
+
+    def test_dos_embarcaciones_empatadas_en_un_lote_conservan_puesto(self):
+        ident=self.db.crear(filas=[self.db.filas[0],{**self.db.filas[0],'numero_fila':2,'numero_vela_original':'ESP 200'}])
+        self.confirmar(ident=ident);self.confirmar(1,'D2',ident)
+        self.aplicar(ident=ident)
+        with self.engine.connect() as c:
+            self.assertEqual(c.execute(text('SELECT posicion_general FROM participa_en ORDER BY id_unidad')).all(),[(1,),(1,)])
 
     def test_puntos_conflictivos_no_sobrescriben_resultado(self):
         self.confirmar();self.aplicar()
@@ -247,13 +254,13 @@ class ResultadosImportados(unittest.TestCase):
         self.assertEqual(self.contar('unidad_competitiva'), 0)
         self.assertIsNone(self.contenido()['participantes'][0]['dni_deportista_confirmado'])
 
-    def test_puesto_ocupado_revierte_alta_automatica(self):
+    def test_alta_automatica_con_puesto_empatado_guarda_su_propio_equipo(self):
         self.confirmar();self.aplicar()
         otro = self.db.crear()
-        with self.assertRaises(ConflictoError): self.alta_con_resultado(ident=otro)
-        self.assertEqual(self.contar('deportista'), 2)
-        self.assertEqual(self.contar('participa_en'), 1)
-        self.assertIsNone(self.contenido(otro)['participantes'][0]['dni_deportista_confirmado'])
+        self.alta_con_resultado(ident=otro)
+        self.assertEqual(self.contar('deportista'), 3)
+        self.assertEqual(self.contar('participa_en'), 2)
+        self.assertEqual(self.contenido(otro)['participantes'][0]['dni_deportista_confirmado'],'D3')
 
     def test_doble_nuevo_espera_y_ultimo_alta_incorpora_ambos(self):
         ident = self.db.crear(campos={**self.db.campos, 'id_clase': 2}, filas=[{
@@ -424,9 +431,9 @@ class ResultadosImportados(unittest.TestCase):
         for texto in ('Puesto 1','Ana Pérez','03/10/2026','04/10/2026','fechas'):
             self.assertIn(texto,str(error.exception))
 
-    def test_optimist_limite_14_y_edad_desconocida(self):
+    def test_optimist_limite_15_y_edad_desconocida(self):
         with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2011-12-30' WHERE dni='D1'")
+            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2010-12-30' WHERE dni='D1'")
         self.confirmar()
         with self.assertRaisesRegex(ValidacionError,'Optimist'):
             self.aplicar()
@@ -441,10 +448,22 @@ class ResultadosImportados(unittest.TestCase):
         b=self.contenido();p=b['participantes'][0]
         with self.assertRaisesRegex(ValidacionError,'Optimist'):
             s.guardar_con_resultado(self.engine,p['id_participante_importado'],'crear',
-                dict(dni='D3',nombre='Nueva',apellidos='Persona',fecha_nacimiento=date(2011,1,1)),
+                dict(dni='D3',nombre='Nueva',apellidos='Persona',fecha_nacimiento=date(2010,1,1)),
                 revision.version_participante(p),None,True,self.campos,s.version_resultados(b))
         self.assertEqual(self.contar('deportista'),2)
         self.assertEqual(self.contar('participa_en'),0)
+
+    def test_ilca4_importacion_rechaza_ano_18_y_acepta_ano_17(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO clase(id_clase,nombre,numero_tripulantes,es_olimpica) VALUES (3,'ILCA 4',1,0)")
+            c.execute(text('UPDATE importacion_clasificacion SET id_clase=3 WHERE id_importacion=:id'),{'id':self.ident})
+            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2008-12-31' WHERE dni='D1'")
+        self.confirmar()
+        with self.assertRaisesRegex(ValidacionError,'ILCA 4.*17'):self.aplicar()
+        self.assertEqual(self.contar('participa_en'),0)
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
+        self.assertEqual(self.aplicar(),1)
+        with self.engine.connect() as c:self.assertIsNone(c.execute(text('SELECT fecha_fin FROM unidad_competitiva')).scalar_one())
 
 
 if __name__ == '__main__':

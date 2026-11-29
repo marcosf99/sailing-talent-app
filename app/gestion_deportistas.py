@@ -12,6 +12,13 @@ from services import deportistas
 ERRORES_CONEXION = (SQLAlchemyError, KeyError, OSError)
 
 
+def acceso_edicion(proveedor,dni,pagina,*,etiqueta='Editar ficha',clave='abrir_ficha'):
+    """Accesos a una única pantalla; no guardan ni duplican formularios."""
+    if st.button(etiqueta,key=clave,disabled=pagina is None):
+        st.session_state['gestion_ficha_solicitada']=(proveedor,dni)
+        st.switch_page(pagina)
+
+
 def cargar_original(motor, dni):
     with motor.connect() as conexion:
         fila = conexion.execute(text("""
@@ -27,6 +34,12 @@ def mostrar(proveedor, motor, lectura):
     etiqueta_proveedor = "Supabase" if proveedor == "supabase" else "Google Cloud SQL"
     st.info(f"Los cambios se guardarán únicamente en {etiqueta_proveedor}. La otra base no se sincroniza automáticamente.")
     st.caption("Si aún no conoces el DNI, deja el documento vacío: se asignará un identificador provisional TEMP-. Después puedes sustituirlo por el DNI en Editar ficha, conservando el historial.")
+    solicitud=st.session_state.pop('gestion_ficha_solicitada',None)
+    if solicitud and solicitud[0]==proveedor:
+        st.session_state['gestion_modo']='Editar ficha'
+        st.session_state['gestion_acceso_directo']=solicitud
+        st.session_state.pop('gestion_original',None)
+        st.session_state['gestion_version']=st.session_state.get('gestion_version',0)+1
     mensaje = st.session_state.pop("gestion_guardado", None)
     if mensaje:
         st.success(mensaje)
@@ -37,26 +50,38 @@ def mostrar(proveedor, motor, lectura):
     modo = st.radio("Operación", ["Añadir deportista", "Editar ficha"], horizontal=True, key="gestion_modo")
     original = None
     if modo == "Editar ficha":
-        with st.form("gestion_busqueda"):
-            busqueda = st.text_input("Buscar ficha por nombre o club", key="gestion_texto")
-            enviado = st.form_submit_button("Buscar ficha")
-        if enviado:
-            st.session_state["gestion_busqueda_aplicada"] = busqueda.strip()
-            st.session_state.pop("gestion_documento", None)
-            st.session_state.pop("gestion_original", None)
-        texto = st.session_state.get("gestion_busqueda_aplicada", "")
-        personas = lectura((proveedor, "buscar", (texto, None)), datos.buscar, motor, texto, None)
-        if not personas:
-            st.info("No se han encontrado fichas. Cambia la búsqueda o añade un deportista.")
-            return
-        if len(personas) > 500:
-            st.warning("Se muestran las primeras 500 fichas. Precisa la búsqueda.")
-            personas = personas[:500]
-        mapa = {p["dni"]: p for p in personas}
-        if st.session_state.get("gestion_documento") not in mapa:
-            st.session_state.pop("gestion_documento", None)
-        dni = st.selectbox("Ficha que deseas editar", list(mapa), key="gestion_documento",
-                           format_func=lambda d: f'{mapa[d]["nombre"]} {mapa[d]["apellidos"]} · {d}')
+        directo=st.session_state.get('gestion_acceso_directo')
+        if directo and directo[0]!=proveedor:
+            st.session_state.pop('gestion_acceso_directo',None)
+            directo=None
+        if directo:
+            dni=directo[1]
+            st.caption('Ficha abierta desde la consulta o la lista de datos pendientes.')
+            if st.button('Buscar otra ficha',key='gestion_buscar_otra'):
+                st.session_state.pop('gestion_acceso_directo',None)
+                st.session_state.pop('gestion_original',None)
+                st.rerun()
+        else:
+            with st.form("gestion_busqueda"):
+                busqueda = st.text_input("Buscar ficha por nombre o club", key="gestion_texto")
+                enviado = st.form_submit_button("Buscar ficha")
+            if enviado:
+                st.session_state["gestion_busqueda_aplicada"] = busqueda.strip()
+                st.session_state.pop("gestion_documento", None)
+                st.session_state.pop("gestion_original", None)
+            texto = st.session_state.get("gestion_busqueda_aplicada", "")
+            personas = lectura((proveedor, "buscar", (texto, None)), datos.buscar, motor, texto, None)
+            if not personas:
+                st.info("No se han encontrado fichas. Cambia la búsqueda o añade un deportista.")
+                return
+            if len(personas) > 500:
+                st.warning("Se muestran las primeras 500 fichas. Precisa la búsqueda.")
+                personas = personas[:500]
+            mapa = {p["dni"]: p for p in personas}
+            if st.session_state.get("gestion_documento") not in mapa:
+                st.session_state.pop("gestion_documento", None)
+            dni = st.selectbox("Ficha que deseas editar", list(mapa), key="gestion_documento",
+                               format_func=lambda d: f'{mapa[d]["nombre"]} {mapa[d]["apellidos"]} · {d}')
         clave_original = (proveedor, dni)
         if st.button("Recargar ficha"):
             st.session_state.pop("gestion_original", None)
@@ -70,6 +95,9 @@ def mostrar(proveedor, motor, lectura):
             st.session_state["gestion_original"] = (clave_original, original)
         else:
             original = guardado[1]
+        if directo:st.subheader(original['nombre']+' '+original['apellidos'])
+    else:
+        st.session_state.pop('gestion_acceso_directo',None)
     base = original or {"dni": "", "nombre": "", "apellidos": "", "fecha_nacimiento": None, "sexo": None, "id_club": None}
     if base["id_club"] is not None and base["id_club"] not in nombres_club:
         st.error("El club de esta ficha no está disponible. Actualiza los datos antes de editarla.")
@@ -126,7 +154,13 @@ def mostrar(proveedor, motor, lectura):
         st.error("No se pudo confirmar el guardado. Comprueba la conexión y busca el documento antes de reintentar; evita crear una ficha duplicada.")
         return
     st.session_state["lecturas"] = {}
+    if original is not None and nacimiento!=original['fecha_nacimiento']:
+        # El siguiente rerun vuelve a comprobar los límites aunque ya se
+        # hubieran revisado hoy en esta sesión.
+        st.session_state.pop('edad_revisada_'+proveedor,None)
     st.session_state.pop("gestion_original", None)
+    if st.session_state.get('gestion_acceso_directo'):
+        st.session_state['gestion_acceso_directo']=(proveedor,resultado)
     st.session_state["gestion_version"] = version + 1
     st.session_state["gestion_guardado"] = f"Ficha {resultado} guardada en {etiqueta_proveedor}."
     st.rerun()

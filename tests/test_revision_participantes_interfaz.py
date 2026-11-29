@@ -57,6 +57,8 @@ class PantallaRevision(unittest.TestCase):
                         patch.object(datos, 'cargar_federaciones', return_value=FEDS),
                         patch.object(revision_lotes, 'cargar_resumen', return_value={'version':'prueba', 'grupos_club':[], 'propuestas':[]})]
         self.patches.append(patch.object(deportistas,'datos_pendientes',return_value=[]))
+        self.patches.append(patch.object(revision_lotes,'prevalidar_plan',side_effect=lambda motor,ident,version,umbral,campos:
+            revision_lotes.plan_revision_rapida(self.contenido(),self.mocks[7].return_value,umbral,campos)))
         self.mocks = [p.start() for p in self.patches]
         self.addCleanup(lambda: [p.stop() for p in reversed(self.patches)])
         self.at = AppTest.from_string(SCRIPT, default_timeout=15)
@@ -161,6 +163,7 @@ class PantallaRevision(unittest.TestCase):
         self.assertTrue(recordar.disabled)
         self.personas[0]['id_club_identificado']=1
         self.at.run()
+        self.assertTrue(next(c for c in self.at.checkbox if c.label=='Recordar este nombre como variante de la ficha confirmada').value)
         next(s for s in self.at.selectbox if s.label.startswith('Ficha existente')).set_value('D1').run()
         next(c for c in self.at.checkbox if c.label=='Recordar este nombre como variante de la ficha confirmada').check().run()
         next(c for c in self.at.checkbox if c.label.startswith('Confirmo que la ficha')).check().run()
@@ -168,6 +171,18 @@ class PantallaRevision(unittest.TestCase):
         self.assertTrue(self.mocks[3].call_args.args[3]['recordar_nombre'])
         self.assertEqual(self.mocks[3].call_args.args[3]['id_club'],1)
         self.assertEqual(len(self.at.exception),0)
+
+    def test_alta_distinta_recuerda_descartes_sin_repetir_seleccion(self):
+        self.personas[0]['id_club_identificado']=1
+        self.at.run()
+        self.decision('Crear deportista')
+        descartes=next(m for m in self.at.multiselect if m.label=='Fichas similares que confirmo que son otras personas')
+        self.assertEqual(descartes.value,['D1'])
+        next(c for c in self.at.checkbox if c.label=='He revisado las coincidencias y confirmo que debo crear una ficha nueva.').check().run()
+        self.boton('Crear deportista y guardar resultado').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertTrue(self.mocks[3].call_args.args[3]['recordar_nombre'])
+        self.assertEqual(self.mocks[3].call_args.args[3]['descartar_dnis'],['D1'])
 
     def test_vinculo_conserva_club_fuente_al_cambiar_de_decision(self):
         self.personas[0]['id_club_identificado']=1

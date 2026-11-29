@@ -9,7 +9,7 @@ from services import documentos_importacion as d
 from services.deportistas import ValidacionError
 
 
-def crear_pdf(paginas, encabezados=None, encabezados_continuados=None):
+def crear_pdf(paginas, encabezados=None, encabezados_continuados=None, titulos=None, paso_texto=12):
     """PDF mínimo con fuente estándar y texto posicionado, sin otra dependencia."""
     encabezados = encabezados or [(20, 'Pos'), (80, 'Barco'), (180, 'Patron'),
                                   (300, 'Cat'), (360, '1'), (420, 'TOTAL'), (500, 'NET'), (555, 'Pos')]
@@ -23,7 +23,7 @@ def crear_pdf(paginas, encabezados=None, encabezados_continuados=None):
             valor = str(valor).replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)')
             contenido.append(f'BT /F1 10 Tf 1 0 0 1 {x} {y} Tm ({valor}) Tj ET')
         if indice == 0 or encabezados_continuados is not None:
-            texto(20, 460, 'Clase Optimist')
+            texto(20, 460, titulos[indice] if titulos else 'Clase Optimist')
             for x, nombre in (encabezados if indice == 0 else encabezados_continuados):
                 texto(x, 420, nombre)
         for i, fila in enumerate(filas):
@@ -31,7 +31,7 @@ def crear_pdf(paginas, encabezados=None, encabezados_continuados=None):
             for x, valor in zip([20, 80, 180, 300, 360, 420, 500, 555], fila):
                 if '\n' in str(valor):
                     for j, linea in enumerate(str(valor).splitlines()):
-                        texto(x, y + 8 - j * 12, linea)
+                        texto(x, y + 8 - j * paso_texto, linea)
                 else:
                     texto(x, y, valor)
             contenido.append(f'10 {y+20} m 590 {y+20} l S')
@@ -56,6 +56,15 @@ FILA = ['40', 'ESP 123', 'Ana Lago\nClub A', 'S13', '99', '50', '25,5', '2']
 
 
 class Extraccion(unittest.TestCase):
+    def test_ultimo_club_sailti_continua_debajo_del_borde_de_tabla(self):
+        cab=[(20,'Pos'),(80,'Sail #'),(180,'Crew / Club'),(300,'Cat'),
+             (360,'1'),(420,'TOTAL'),(500,'NET'),(555,'Pos')]
+        pdf=crear_pdf([[['1','ESP 10','LAGO, Ana / Real Club\nNautico\nde Gran\nCanaria','','1','5','3','1']]],
+                      encabezados=cab,paso_texto=10.8)
+        resultado=e.extraer_pdf(pdf)
+        filas=e.mapear_filas(resultado,e.sugerir_mapeo(resultado['columnas']),'nombre_club')
+        self.assertEqual(filas[0]['participantes'][0]['club_original'],'Real Club Nautico de Gran Canaria')
+
     def setUp(self):
         self.pdf = crear_pdf([[FILA, ['40', 'POR 9', 'Luis Lago\nClub B', 'S16', '88', '70', '30', '3']],
                               [['41', 'ESP 321', 'Otra Persona\nClub C', 'S13', '77', '100', '80', '1']]])

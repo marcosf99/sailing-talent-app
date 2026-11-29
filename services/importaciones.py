@@ -289,11 +289,15 @@ def _guardar_filas(conexion, imp, filas):
     # Solo equivalencias persistentes confirmadas o nombre canónico exacto.
     # Las abreviaturas ambiguas siguen necesitando decisión del usuario.
     from services.revision_participantes import normalizar
+    from services.referencias_clubes import identificar,club_confirmado
     clubes = datos.clubes_revision(conexion)
-    aliases = datos.aliases_revision(conexion)
+    aliases = datos.aliases_revision(conexion,imp.get('huella_documento'))
     nombres = {}
+    federaciones = {}
     for club in clubes:
         nombres.setdefault(normalizar(club['nombre']), set()).add(club['id_club'])
+        if club.get('federacion'):
+            federaciones[normalizar(club['federacion'])]=club['federacion']
     equivalencias = {}
     for alias in aliases:
         equivalencias.setdefault(alias['texto_normalizado'], set()).add(alias['id_club'])
@@ -301,6 +305,26 @@ def _guardar_filas(conexion, imp, filas):
         for p in item['participantes']:
             if p.get('id_club_identificado') is None:
                 normal = normalizar(p.get('club_original'))
+                excepcion=club_confirmado(imp.get('huella_documento'),p['nombre_original'],p.get('club_original'))
+                if excepcion:
+                    opciones=nombres.get(normalizar(excepcion),set())
+                    if len(opciones)!=1:
+                        raise ValidacionError('El club de una corrección de fuente confirmada está ausente o es ambiguo. Revisa el catálogo de clubes.')
+                    p['id_club_identificado']=next(iter(opciones))
+                    continue
+                referencia=identificar(p.get('club_original'))
+                if referencia and normal not in nombres and normal not in equivalencias:
+                    # La celda publicada permanece intacta en datos_originales.
+                    # No convertir federaciones, campañas o patrocinadores en clubes.
+                    p['federacion_original']=p.get('federacion_original') or referencia.get('federacion')
+                    p['club_original']=None
+                    continue
+                if normal in federaciones and normal not in nombres:
+                    # Algunas fuentes publican la federación en lugar del club.
+                    # Conservar ese contexto sin inventar una afiliación a un club.
+                    p['federacion_original']=p.get('federacion_original') or federaciones[normal]
+                    p['club_original']=None
+                    continue
                 opciones = equivalencias.get(normal, nombres.get(normal, set()))
                 if len(opciones) == 1:
                     p['id_club_identificado'] = next(iter(opciones))

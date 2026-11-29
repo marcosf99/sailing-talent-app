@@ -1,0 +1,34 @@
+[
+  {
+    "huella_documento": "179a04ea743f157226e5a04588c6894a32bb59e94daaeaafb1c5894303aab504",
+    "huella_nombre": "b7d0b771809b17cb8f52eee3783f0db1dd6d7aa1701f7be40037dd06b24fcbc8",
+    "club_en_fuente": "RCNA",
+    "club_confirmado": "Real Club de Regatas de Alicante",
+    "confirmado_por": "usuario",
+    "fecha": "2026-11-29"
+  },
+  {
+    "huella_documento": "179a04ea743f157226e5a04588c6894a32bb59e94daaeaafb1c5894303aab504",
+    "huella_nombre": "59b0e302535d0d4ec7cea55bbd9c5f1b4b64cdb7237acaa57853bbec791ac39e",
+    "club_en_fuente": "RCNA",
+    "club_confirmado": "Real Club de Regatas de Alicante",
+    "confirmado_por": "usuario",
+    "fecha": "2026-11-29"
+  },
+  {
+    "huella_documento": "785829164af35ea0f9b7209aa7026d793c8c0f776fcc21cdfbf1c86a2d70d221",
+    "huella_nombre": "1ffb2403cc34499732d9fdda6c4a767f084dec085dbdbcba345d2ffb12cf10da",
+    "club_en_fuente": "Rcnv\nRe",
+    "club_confirmado": "Real Club Náutico de Valencia",
+    "confirmado_por": "usuario",
+    "fecha": "2026-11-29"
+  },
+  {
+    "huella_documento": "785829164af35ea0f9b7209aa7026d793c8c0f776fcc21cdfbf1c86a2d70d221",
+    "huella_nombre": "e0dede4e5dca74feead3afe8dd0d864246e04c82c8e310458224eaf17003d357",
+    "club_en_fuente": "Real",
+    "club_confirmado": "Real Club Náutico de Valencia",
+    "confirmado_por": "usuario",
+    "fecha": "2026-11-29"
+  }
+]
