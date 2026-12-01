@@ -25,6 +25,17 @@ class RevisionContinua(unittest.TestCase):
     def comprobar(self):
         return s.prevalidar_plan(self.engine,self.h.ident,self.h.plan['version'],'.75',self.h.meta)
 
+    def test_carga_inicial_sin_identidades_existentes_no_consulta_unidades(self):
+        with self.engine.begin() as c:c.exec_driver_sql('DELETE FROM deportista')
+        self.h.crear(tripulantes=1,nombres=('Ana Pérez',))
+        consultas=[]
+        event.listen(self.engine,'before_cursor_execute',lambda c,cu,q,p,ctx,m:consultas.append(q))
+        plan=self.comprobar()
+        self.assertEqual(len(plan['preparadas']),1)
+        self.assertFalse(any('FROM public.unidad_competitiva u' in q or 'FROM unidad_competitiva u' in q for q in consultas))
+        self.assertEqual(self.h.guardar()['creados'],1)
+        self.assertEqual(self.h.db.contar('participa_en'),1)
+
     def contar_memoria(self):
         with self.engine.connect() as c:
             return c.execute(text('SELECT COUNT(*) FROM variante_nombre_deportista')).scalar_one()

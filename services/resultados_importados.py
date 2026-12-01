@@ -163,6 +163,11 @@ def _anticipar_unidad(conexion, unidad, roles, clase, inicio, fin):
 
 def _catalogo_unidades(conexion, clase, dnis, *, bloquear=True):
     """Lee y bloquea una vez las unidades de todas las personas del lote."""
+    # En una carga inicial no hay identidades existentes. Además de evitar una
+    # consulta inútil, impide que PostgreSQL compare VARCHAR con el INTEGER que
+    # SQLAlchemy usa por defecto al expandir una lista vacía sin tipo declarado.
+    if not dnis:
+        return [], {}
     unidades = conexion.execute(text('''
         SELECT u.id_unidad,u.fecha_inicio,u.fecha_fin FROM public.unidad_competitiva u
         WHERE u.id_clase=:clase AND EXISTS (
