@@ -8,6 +8,7 @@ import streamlit as st
 
 from streamlit.testing.v1 import AppTest
 from app import datos
+from app import acceso
 from services import edad_clases
 
 CLUBES=[dict(id_club=1,nombre='Portosín',federacion='Galicia'),dict(id_club=2,nombre='Vigo',federacion='Galicia')]
@@ -33,7 +34,7 @@ def ficha(motor,dni,fecha):
 
 class TestInterfaz(unittest.TestCase):
     def setUp(self):
-        self.patches=[patch.dict(os.environ,{'DB_PROVIDER':'supabase'}),patch.object(datos,'crear_motor_lectura',side_effect=lambda p:p),patch.object(datos,'cargar_clubes',return_value=CLUBES),patch.object(datos,'cargar_clases',return_value=[dict(nombre='Optimist')]),patch.object(datos,'buscar',side_effect=buscar),patch.object(datos,'cargar_ficha',side_effect=ficha)]
+        self.patches=[patch.object(acceso,'iniciar_sesion',return_value={'usuario':'pruebas','rol':'editor'}),patch.object(acceso,'puede_editar',return_value=True),patch.dict(os.environ,{'DB_PROVIDER':'supabase'}),patch.object(datos,'crear_motor_lectura',side_effect=lambda p:p),patch.object(datos,'cargar_clubes',return_value=CLUBES),patch.object(datos,'cargar_clases',return_value=[dict(nombre='Optimist')]),patch.object(datos,'buscar',side_effect=buscar),patch.object(datos,'cargar_ficha',side_effect=ficha)]
         for p in self.patches:p.start()
         edad = patch.object(edad_clases, 'pendientes_por_edad', return_value=[])
         self.edad = edad.start()
@@ -64,6 +65,16 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(at.metric[0].value,'2')
         self.assertEqual(len(at.dataframe),5)
         self.assertEqual(len(at.get('arrow_vega_lite_chart')),2)
+
+    def test_consulta_no_muestra_editar_ficha_ni_comprueba_cierres(self):
+        with patch.object(acceso, 'puede_editar', return_value=False), \
+             patch.object(st, 'navigation', wraps=st.navigation) as nav:
+            at = self.app.run()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(at.metric[0].value, '2')
+        self.assertNotIn('Editar ficha', [b.label for b in at.button])
+        self.assertEqual(list(nav.call_args.args[0]), [''])
+        self.edad.assert_not_called()
 
     def test_sin_mediciones_o_resultados(self):
         at=self.app.run()

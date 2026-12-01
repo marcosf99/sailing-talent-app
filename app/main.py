@@ -17,6 +17,7 @@ import altair as alt
 import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import acceso
 from app import datos, candidatos, gestion_deportistas, antropometria, unidades_competitivas, informes, importaciones, revision_participantes
 from services import edad_clases
 from app import consulta_informes, transiciones, evolucion as graficos_evolucion
@@ -271,7 +272,8 @@ def pagina_consulta():
         st.warning('Fecha de nacimiento pendiente: es prioritaria para comparar esta trayectoria por edad.')
     else:
         st.caption('Nacimiento: '+nacimiento.strftime('%d/%m/%Y'))
-    gestion_deportistas.acceso_edicion(proveedor,dni,PAGINA_GESTION,clave='consulta_editar_ficha')
+    if acceso.puede_editar():
+        gestion_deportistas.acceso_edicion(proveedor,dni,PAGINA_GESTION,clave='consulta_editar_ficha')
     a, b, c = st.columns(3)
     a.metric("Participaciones", p["participaciones"])
     b.metric("Mejor puesto general", valor(p["mejor_puesto"], "º"))
@@ -320,6 +322,7 @@ def pagina_candidatos():
 
 
 def pagina_gestion():
+    acceso.exigir_edicion()
     try:
         gestion_deportistas.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -329,6 +332,7 @@ def pagina_gestion():
 
 
 def pagina_antropometria():
+    acceso.exigir_edicion()
     try:
         antropometria.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -338,6 +342,7 @@ def pagina_antropometria():
 
 
 def pagina_unidades():
+    acceso.exigir_edicion()
     try:
         unidades_competitivas.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -347,6 +352,7 @@ def pagina_unidades():
 
 
 def pagina_informes():
+    acceso.exigir_edicion()
     try:
         informes.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -356,6 +362,7 @@ def pagina_informes():
 
 
 def pagina_importaciones():
+    acceso.exigir_edicion()
     try:
         importaciones.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -363,6 +370,7 @@ def pagina_importaciones():
 
 
 def pagina_revision():
+    acceso.exigir_edicion()
     try:
         revision_participantes.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
@@ -370,16 +378,19 @@ def pagina_revision():
 
 
 def pagina_calidad():
+    acceso.exigir_edicion()
     try:
         calidad_fichas.mostrar(PROVEEDOR,motor(PROVEEDOR),lectura,pagina_edicion=PAGINA_GESTION)
     except (SQLAlchemyError,KeyError,ValueError,OSError):
         st.error('No se pudo consultar la calidad de las fichas. Revisa la conexión y pulsa Actualizar datos.')
 
 
+PERSONA = acceso.iniciar_sesion()
 PROVEEDOR, FECHA = configuracion()
-revisar_cierres_por_edad(PROVEEDOR)
+if acceso.puede_editar():
+    revisar_cierres_por_edad(PROVEEDOR)
 PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="gestion-deportistas")
-st.navigation({
+PAGINAS = {
     "": [
     st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
     st.Page(pagina_candidatos, title="Candidatos y comparación", url_path="candidatos"),
@@ -395,4 +406,7 @@ st.navigation({
     st.Page(pagina_importaciones, title="Importar clasificaciones", url_path="importar-clasificaciones"),
     st.Page(pagina_revision, title="Revisión de participantes", url_path="revision-participantes"),
     ],
-}, position="top").run()
+}
+if not acceso.puede_editar():
+    PAGINAS = {"": PAGINAS[""]}
+st.navigation(PAGINAS, position="top").run()
