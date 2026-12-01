@@ -112,7 +112,8 @@ def plan_altas_automaticas(contenido, propuestas, umbral='.75'):
                 motivo='Nombre compatible con una abreviatura o un apellido omitido: revisar identidad.'
         if motivo is None and (not nombre.strip() or not apellidos.strip()):
             motivo='Falta confirmar nombre y apellidos.'
-        if motivo is None and p['id_club_identificado'] is None:motivo='Falta identificar el club.'
+        if motivo is None and p['id_club_identificado'] is None and (p.get('club_original') or '').strip():
+            motivo='Falta identificar el club.'
         if motivo is None and p['fila'].get('datos_originales',{}).get('avisos_extraccion'):
             motivo='La extracción de nombres tiene avisos pendientes.'
         if motivo:
@@ -122,6 +123,7 @@ def plan_altas_automaticas(contenido, propuestas, umbral='.75'):
             nombre=nombre,apellidos=apellidos,
             fecha_nacimiento=p['fecha_nacimiento_propuesta'],sexo=p['sexo_propuesto'],
             id_club=p['id_club_identificado'],rol_propuesto=('Patron' if contenido['importacion']['numero_tripulantes']==1 else p['rol_propuesto']),
+            recordar_nombre=p['id_club_identificado'] is not None,
             observaciones_revision=f'Alta automática: similitud máxima {maximas[p["id_participante_importado"]]} inferior al umbral {umbral}; identificador TEMP- pendiente de DNI.')
         try:
             revision._validar_campos({**campos,'dni':'TEMP-VALIDACION'},completo=True)
@@ -168,6 +170,11 @@ def _propuestas(c, contenido, fichas, aliases):
                      or primero['indice_similitud']-candidatos[1]['indice_similitud'] >= Decimal('.05')))
             nacimiento = p.get('fecha_nacimiento_propuesta')
             compatible = not (nacimiento and primero.get('fecha_nacimiento') and nacimiento != primero['fecha_nacimiento'])
+            recordadas = [f for f in candidatos if f.get('variante_confirmada')]
+            if not documento and len(recordadas) == 1:
+                primero = recordadas[0]
+                clara = True
+                compatible = not (nacimiento and primero.get('fecha_nacimiento') and nacimiento != primero['fecha_nacimiento'])
             if exacto or (clara and compatible and not primero.get('conflicto_contexto')):
                 propuesta = {**primero, 'version_ficha': _version_ficha(primero)}
                 motivo = primero['motivos']
@@ -238,7 +245,7 @@ def cargar_resumen(engine, identificador):
     base._entero(identificador, 'id_importacion')
     with engine.connect() as c:
         contenido = _contenido(c, identificador)
-        clubes, aliases, fichas = datos.clubes_revision(c), datos.aliases_revision(c), datos.fichas_revision(c)
+        clubes, aliases, fichas = datos.clubes_revision(c), datos.aliases_revision(c,contenido['importacion'].get('huella_documento')), datos.fichas_revision(c)
         grupos = []
         for g in _grupos(contenido):
             club, motivo = _sugerir_club(g, clubes, aliases)
@@ -289,7 +296,7 @@ def confirmar_vinculos(engine, identificador, decisiones, version, *, confirmar=
             contenido = _contenido(c, identificador, True)
             if not isinstance(version, str) or version != resultados.version_resultados(contenido):
                 raise ConflictoError('El borrador cambió. Actualiza la revisión antes de confirmar el lote.')
-            fichas, aliases = datos.fichas_revision(c), datos.aliases_revision(c)
+            fichas, aliases = datos.fichas_revision(c), datos.aliases_revision(c,contenido['importacion'].get('huella_documento'))
             clubes_validos = {cl['id_club'] for cl in datos.clubes_revision(c)}
             if datos_resultado is not None:
                 fecha_regata = resultados._metadatos(datos_resultado)['fecha_inicio']
@@ -339,9 +346,8 @@ def confirmar_vinculos(engine, identificador, decisiones, version, *, confirmar=
             datos.guardar_vinculos_lote(c, [dict(id=ident,dni=dni,rol=campos['rol_propuesto'])
                                           for ident,campos,_,dni in sorted(preparadas)])
             from services import memoria_nombres
-            for d in decisiones:
-                if d.get('recordar_nombre'):
-                    memoria_nombres.guardar(c,propuestas[d['participante']]['participante'],d['dni'],'variante')
+            memoria_nombres.guardar_lote(c,[(propuestas[d['participante']]['participante'],d['dni'],'variante')
+                for d in decisiones if d.get('recordar_nombre')])
             actual = _contenido(c, identificador)
             afectadas = {propuestas[i]['participante']['id_fila'] for i in vistos}
             estados = []
@@ -431,7 +437,7 @@ def crear_nuevos(engine, identificador, decisiones, version, datos_resultado, *,
             imp=contenido['importacion']
             competicion=datos.referencia_competicion(c,imp['id_competicion']) if imp['id_competicion'] else None
             fecha_regata=competicion['fecha_inicio'] if competicion else metadatos['fecha_inicio']
-            fichas, aliases = datos.fichas_revision(c), datos.aliases_revision(c)
+            fichas, aliases = datos.fichas_revision(c), datos.aliases_revision(c,imp.get('huella_documento'))
             clubes = {cl['id_club']:cl for cl in datos.clubes_revision(c)}
             pendientes = {p['id_participante_importado']: p for p in _pendientes(contenido)}
             if automatico:
@@ -468,9 +474,11 @@ def crear_nuevos(engine, identificador, decisiones, version, datos_resultado, *,
                     ficha,propuesta_validada=revision._validar_campos({**campos, 'dni': 'TEMP-VALIDACION'}, completo=True)
                 except ValidacionError as error:
                     raise ValidacionError(contexto + str(error) + ' No se creó ninguna ficha del lote.') from None
-                if not campos.get('id_club') or campos['id_club'] != p['id_club_identificado']:
+                sin_club=(campos.get('id_club') is None and p['id_club_identificado'] is None
+                          and not (p.get('club_original') or '').strip())
+                if not sin_club and (not campos.get('id_club') or campos['id_club'] != p['id_club_identificado']):
                     raise ValidacionError(contexto + 'Confirma primero el club del participante para crear altas por lotes.')
-                if campos['id_club'] not in clubes:
+                if campos.get('id_club') is not None and campos['id_club'] not in clubes:
                     raise ValidacionError(contexto+'El club seleccionado ya no existe.')
                 if d['version'] != revision.version_participante(p):
                     raise ConflictoError(contexto+'La revisión cambió. Actualiza los datos antes de guardar.')
@@ -506,15 +514,14 @@ def crear_nuevos(engine, identificador, decisiones, version, datos_resultado, *,
                 if campos.get('recordar_nombre'):
                     memorias.append((p,dni,'variante'))
                 memorias.extend((p,x,'descarte') for x in set(descartes))
-                club = clubes[campos['id_club']]
-                fichas.append(dict(ficha,club=club['nombre'],id_federacion=club['id_federacion'],federacion=club['federacion']))
+                club = clubes.get(campos['id_club']) or {}
+                fichas.append(dict(ficha,club=club.get('nombre'),id_federacion=club.get('id_federacion'),federacion=club.get('federacion')))
                 afectadas.add(p['id_fila'])
             # El borrador está bloqueado y todas las decisiones se validaron antes de escribir.
             datos.guardar_altas_lote(c,altas)
             datos.sugerencias_altas_lote(c,sugerencias,sorted(vistos))
             from services import memoria_nombres
-            for persona,dni,tipo in memorias:
-                memoria_nombres.guardar(c,persona,dni,tipo)
+            memoria_nombres.guardar_lote(c,memorias)
             datos.marcar_en_revision(c,identificador)
             actual = _contenido(c, identificador)
             estados=[]
@@ -560,7 +567,8 @@ def plan_revision_rapida(contenido,resumen,umbral='.75',datos_regata=None):
         if rol not in ('Patron','Tripulante'):continue
         p.update(dni_deportista_confirmado=ficha['dni'],estado='vinculado',rol_propuesto=rol)
         vinculos[p['id_participante_importado']]=dict(participante=p['id_participante_importado'],
-            dni=ficha['dni'],version_ficha=ficha['version_ficha'],rol=rol)
+            dni=ficha['dni'],version_ficha=ficha['version_ficha'],rol=rol,
+            recordar_nombre=p['id_club_identificado'] is not None)
     nuevas=plan_altas_automaticas(simulado,resumen['propuestas'],umbral)
     altas={d['participante']:d for d in nuevas['decisiones'] if d['participante'] not in vinculos}
     motivos={r['participante']:r['motivo'] for r in nuevas['pendientes']}
@@ -597,6 +605,78 @@ def plan_revision_rapida(contenido,resumen,umbral='.75',datos_regata=None):
     return plan
 
 
+def _prevalidar_plan(c, contenido, plan, datos_regata, *, fichas=None):
+    """Solo lecturas: edades, etapas y resultados existentes antes del guardado."""
+    plan = deepcopy(plan)
+    if plan['error_regata']:
+        return plan
+    campos = resultados._metadatos(datos_regata)
+    try:
+        co = resultados._competicion(c, contenido['importacion'], campos, solo_validar=True)
+    except (ValidacionError, ConflictoError) as error:
+        plan['error_regata'] = str(error)
+        return plan
+    fichas = {p['dni']: p for p in (datos.fichas_revision(c) if fichas is None else fichas)}
+    documentos = {p['dni_deportista_confirmado'] for p in contenido['participantes'] if p['dni_deportista_confirmado']}
+    documentos.update(d['dni'] for f in plan['preparadas'] for d in f['vinculos'])
+    catalogo = resultados._catalogo_unidades(c, contenido['importacion']['id_clase'], documentos, bloquear=False)
+    from sqlalchemy import text, Numeric
+    previos = list(c.execute(text('SELECT * FROM public.participa_en WHERE id_competicion=:co')
+        .columns(puntos=Numeric(10,2)), {'co': co}).mappings()) if co is not None else []
+    anteriores = {r[0] for r in c.execute(text('''SELECT fp.dni_deportista
+        FROM public.participa_en p JOIN public.forma_parte fp ON fp.id_unidad=p.id_unidad
+        WHERE p.id_competicion=:co'''), {'co': co})} if co is not None else set()
+    por_fila = {f['id_fila']: f for f in contenido['filas']}
+    preparadas = []
+    for propuesta in plan['preparadas']:
+        fila = por_fila[propuesta['fila']]
+        miembros = deepcopy(resultados.miembros_fila(contenido, fila))
+        vinculos = {d['participante']: d['dni'] for d in propuesta['vinculos']}
+        nuevas = {d['participante']: d['campos'] for d in propuesta['altas']}
+        personas = []
+        for p in miembros:
+            ident = p['id_participante_importado']
+            if ident in nuevas:
+                p['dni_deportista_confirmado'] = 'ALTA-'+str(ident)
+                p['rol_propuesto'] = nuevas[ident]['rol_propuesto']
+                personas.append(dict(nuevas[ident], dni=p['dni_deportista_confirmado']))
+            else:
+                p['dni_deportista_confirmado'] = vinculos.get(ident, p['dni_deportista_confirmado'])
+                if p['dni_deportista_confirmado'] in fichas:
+                    personas.append(fichas[p['dni_deportista_confirmado']])
+        try:
+            unidad = resultados._unidad(c, contenido['importacion'], campos, miembros,
+                personas=personas, catalogo=catalogo, solo_validar=True)
+            registrados = [r for r in previos if unidad is not None and r['id_unidad'] == unidad]
+            if registrados:
+                if len(registrados) != 1 or any(registrados[0][k] != fila[k] for k in ('posicion_general','posicion_categoria','puntos')):
+                    raise ConflictoError('El equipo ya tiene otro resultado en esta regata: '+
+                        '; '.join(f"puesto {r['posicion_general']}, {r['puntos']} puntos" for r in registrados)+'.')
+            elif anteriores.intersection(p['dni_deportista_confirmado'] for p in miembros):
+                raise ConflictoError('Un miembro ya tiene un resultado con otra embarcación en esta regata.')
+        except (ValidacionError, ConflictoError) as error:
+            plan['pendientes'].append(dict(fila=fila['id_fila'], puesto=fila['posicion_general'],
+                participantes=[p['id_participante_importado'] for p in miembros], nombres=propuesta['nombres'],
+                motivo=resultados.contexto_fila(contenido, fila)+': '+str(error)))
+        else:
+            preparadas.append(propuesta)
+    plan['preparadas'] = preparadas
+    return plan
+
+
+def prevalidar_plan(engine, identificador, version_plan, umbral, datos_regata):
+    """Recalcula propuestas y comprueba el lote sin crear fichas ni unidades."""
+    with engine.connect() as c:
+        contenido = _contenido(c, identificador)
+        fichas = datos.fichas_revision(c)
+        resumen = dict(version=resultados.version_resultados(contenido), propuestas=_propuestas(
+            c, contenido, fichas, datos.aliases_revision(c, contenido['importacion'].get('huella_documento'))))
+        plan = plan_revision_rapida(contenido, resumen, umbral, datos_regata)
+        if plan['version'] != version_plan:
+            raise ConflictoError('Las propuestas cambiaron. Pulsa Actualizar revisión antes de guardar.')
+        return _prevalidar_plan(c, contenido, plan, datos_regata, fichas=fichas)
+
+
 class _TransaccionExistente:
     """Compone los servicios de lotes sin abrir ni confirmar otra transacción."""
     def __init__(self,conexion):self.conexion=conexion
@@ -614,27 +694,64 @@ def _guardar_revision_rapida(engine,identificador,filas,version,version_plan,dat
         contenido=_contenido(c,identificador,True)
         if resultados.version_resultados(contenido)!=version:
             raise ConflictoError('La clasificación cambió. Actualiza la revisión antes de guardar.')
-        resumen=dict(version=version,propuestas=_propuestas(c,contenido,datos.fichas_revision(c),datos.aliases_revision(c)))
+        fichas = datos.fichas_revision(c)
+        resumen=dict(version=version,propuestas=_propuestas(c,contenido,fichas,datos.aliases_revision(c,contenido['importacion'].get('huella_documento'))))
         plan=plan_revision_rapida(contenido,resumen,umbral,datos_regata)
         if not isinstance(version_plan,str) or plan['version']!=version_plan:
             raise ConflictoError('Las propuestas o los datos de la regata cambiaron. Actualiza y revisa la vista previa.')
         listas={p['fila']:p for p in plan['preparadas']}
         if not set(filas)<=set(listas):
             raise ConflictoError('Una embarcación seleccionada necesita revisión. No se ha guardado el lote.')
-        seleccionadas=[listas[i] for i in filas]
-        vinculos=[d for fila in seleccionadas for d in fila['vinculos']]
-        altas=[d for fila in seleccionadas for d in fila['altas']]
-        motor=_TransaccionExistente(c)
-        if vinculos:
-            confirmar_vinculos(motor,identificador,vinculos,version,confirmar=True)
-        if altas:
-            actual=_contenido(c,identificador)
-            crear_nuevos(motor,identificador,None,resultados.version_resultados(actual),datos_regata,
-                confirmar=True,umbral_altas=umbral,solo_filas=set(filas),incorporar=False)
-        actual=_contenido(c,identificador)
-        total=resultados.incorporar_en_conexion(c,identificador,filas,datos_regata,resultados.version_resultados(actual))
-        return dict(vinculados=len(vinculos),creados=len(altas),resultados_incorporados=total,
-                    pendientes=len(plan['pendientes'])+len(plan['preparadas'])-len(filas))
+        # La vista previa no reserva datos: repetir las comprobaciones al guardar.
+        comprobado = _prevalidar_plan(c, contenido, plan, datos_regata, fichas=fichas)
+        if comprobado['error_regata']:
+            raise ConflictoError(comprobado['error_regata'])
+        aptas = {p['fila']: p for p in comprobado['preparadas']}
+        incidencias = [p for p in comprobado['pendientes'] if p['fila'] in filas]
+        seleccionadas = [aptas[i] for i in filas if i in aptas]
+        salida = dict(vinculados=0,creados=0,resultados_incorporados=0)
+
+        def aplicar(embarcaciones):
+            vinculos = [d for f in embarcaciones for d in f['vinculos']]
+            altas = [d for f in embarcaciones for d in f['altas']]
+            ids = [f['fila'] for f in embarcaciones]
+            motor = _TransaccionExistente(c)
+            actual = _contenido(c, identificador)
+            if vinculos:
+                confirmar_vinculos(motor,identificador,vinculos,resultados.version_resultados(actual),confirmar=True)
+            if altas:
+                actual = _contenido(c, identificador)
+                crear_nuevos(motor,identificador,None,resultados.version_resultados(actual),datos_regata,
+                    confirmar=True,umbral_altas=umbral,solo_filas=set(ids),incorporar=False)
+            actual = _contenido(c, identificador)
+            total = resultados.incorporar_en_conexion(c,identificador,ids,datos_regata,resultados.version_resultados(actual))
+            return dict(vinculados=len(vinculos),creados=len(altas),resultados_incorporados=total)
+
+        if seleccionadas:
+            try:
+                # Mantener la escritura por lotes en el caso habitual; un fallo
+                # revierte este intento antes de aislar cada embarcación.
+                with c.begin_nested():
+                    salida = aplicar(seleccionadas)
+            except (ValidacionError, ConflictoError, IntegrityError):
+                salida = dict(vinculados=0,creados=0,resultados_incorporados=0)
+                for embarcacion in seleccionadas:
+                    try:
+                        with c.begin_nested():
+                            guardado = aplicar([embarcacion])
+                    except (ValidacionError, ConflictoError, IntegrityError) as error:
+                        motivo = (str(error).replace('del lote','de esta embarcación').replace('el lote','esta embarcación') if not isinstance(error, IntegrityError) else
+                                  'Hay un resultado o una referencia incompatible. Actualiza la revisión.')
+                        incidencias.append(dict(fila=embarcacion['fila'],puesto=embarcacion['puesto'],
+                            nombres=embarcacion['nombres'],motivo=motivo))
+                    else:
+                        for k in salida:salida[k] += guardado[k]
+        if not salida['resultados_incorporados']:
+            raise ConflictoError('No se guardó ninguna embarcación. '+ ' | '.join(
+                f"Puesto {i['puesto']} · {i['nombres']}: {i['motivo']}" for i in incidencias))
+        salida['pendientes'] = len(plan['pendientes'])+len(plan['preparadas'])-salida['resultados_incorporados']
+        if incidencias:salida['incidencias'] = incidencias
+        return salida
 
 
 def guardar_revision_rapida(engine,identificador,filas,version,version_plan,datos_regata,*,umbral='.75',confirmar=False):

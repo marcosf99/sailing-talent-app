@@ -185,6 +185,73 @@ class PersistenciaImportaciones(unittest.TestCase):
         self.assertEqual(self.contar('participa_en'), 0)
         self.assertEqual(self.contar('unidad_competitiva'), 0)
 
+    def test_federacion_en_columna_club_no_crea_club_inventado(self):
+        filas=copy.deepcopy(self.filas)
+        filas[0]['participantes'][0]['club_original']='Federación'
+        identificador=self.crear(filas=filas)
+        borrador=s.obtener_borrador(self.engine,identificador)
+        persona=borrador['participantes'][0]
+        self.assertIsNone(persona['club_original'])
+        self.assertIsNone(persona['id_club_identificado'])
+        self.assertEqual(persona['federacion_original'],'Federación')
+        self.assertEqual(borrador['filas'][0]['datos_originales'],filas[0]['datos_originales'])
+        self.assertEqual(filas[0]['participantes'][0]['club_original'],'Federación')
+
+    def test_alias_documental_no_se_aplica_a_otro_pdf_y_prevalece_en_su_contexto(self):
+        from database import importaciones as datos
+        huella=self.campos['huella_documento']
+        s.registrar_alias_club(self.engine,'CN EJEMPLO',1)
+        s.registrar_alias_club(self.engine,'CN EJEMPLO',2,'sha256:'+huella)
+        filas=copy.deepcopy(self.filas)
+        filas[0]['participantes'][0]['club_original']='CN EJEMPLO'
+        primero=self.crear(filas=filas)
+        segundo=self.crear(campos={**self.campos,'huella_documento':s.calcular_huella(b'otro_pdf')},filas=filas)
+        self.assertEqual(s.obtener_borrador(self.engine,primero)['participantes'][0]['id_club_identificado'],2)
+        self.assertEqual(s.obtener_borrador(self.engine,segundo)['participantes'][0]['id_club_identificado'],1)
+        with self.engine.connect() as c:
+            self.assertEqual(datos.aliases_revision(c),[{'texto_normalizado':'cn ejemplo','id_club':1}])
+
+    def test_patrocinador_o_federacion_no_crean_un_club_inventado(self):
+        for entidad,federacion in [('NAVIERA ARMAS TRASMEDITERRÁNEA',None),
+                                  ('RFGVELA - DEPORTE GALEGO','Real Federación Gallega de Vela')]:
+            filas=copy.deepcopy(self.filas)
+            filas[0]['participantes'][0]['club_original']=entidad
+            filas[0]['datos_originales']['club']=entidad
+            ident=self.crear(filas=filas)
+            borrador=s.obtener_borrador(self.engine,ident)
+            p=borrador['participantes'][0]
+            self.assertIsNone(p['club_original'])
+            self.assertIsNone(p['id_club_identificado'])
+            self.assertEqual(p['federacion_original'],federacion)
+            self.assertEqual(borrador['filas'][0]['datos_originales']['club'],entidad)
+
+    def test_club_desconocido_no_se_borra_por_parecer_patrocinador(self):
+        filas=copy.deepcopy(self.filas)
+        filas[0]['participantes'][0]['club_original']='Otro club sin catalogar'
+        p=s.obtener_borrador(self.engine,self.crear(filas=filas))['participantes'][0]
+        self.assertEqual(p['club_original'],'Otro club sin catalogar')
+        self.assertIsNone(p['id_club_identificado'])
+
+    def test_correccion_personal_de_fuente_no_cambia_alias_ni_otra_persona(self):
+        import hashlib
+        from unittest.mock import patch
+        from services import referencias_clubes,memoria_nombres
+        huella=self.campos['huella_documento']
+        nombre_hash=hashlib.sha256(memoria_nombres.clave('Ana Pérez').encode()).hexdigest()
+        excepciones={(huella,nombre_hash,'rcna'):'Club B'}
+        s.registrar_alias_club(self.engine,'RCNA',1)
+        filas=copy.deepcopy(self.filas)
+        filas[0]['participantes'][0]['club_original']='RCNA'
+        otra=copy.deepcopy(filas[0]);otra.update(numero_fila=2,numero_vela_original='ESP 101',posicion_general=2)
+        otra['participantes'][0]['nombre_original']='Luis Lago'
+        with patch.object(referencias_clubes,'_excepciones',return_value=excepciones):
+            ident=self.crear(filas=filas+[otra])
+            otro_pdf=self.crear(campos={**self.campos,'huella_documento':s.calcular_huella(b'otro')},filas=filas)
+        p=s.obtener_borrador(self.engine,ident)['participantes']
+        self.assertEqual([x['id_club_identificado'] for x in p],[2,1])
+        self.assertTrue(all(x['club_original']=='RCNA' for x in p))
+        self.assertEqual(s.obtener_borrador(self.engine,otro_pdf)['participantes'][0]['id_club_identificado'],1)
+
     def test_filas_fuera_corte_y_pendientes_se_conservan(self):
         filas = [self.filas[0], {**self.filas[0], 'numero_fila': 2, 'posicion_general': 81},
                  {'numero_fila': 3, 'datos_originales': {}}]

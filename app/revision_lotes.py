@@ -66,7 +66,7 @@ def _guardar(proveedor, operacion, identificador, decisiones, version, al_guarda
 def _automaticos(proveedor,identificador,resumen,revision,prefijo,al_guardar,datos_regata):
     st.caption('Se crearán fichas TEMP- si todas las coincidencias están por debajo del umbral. '
         'El valor es una similitud orientativa, no una probabilidad de identidad. '
-        'Se exige nombre y apellidos completos, club identificado y equipo preparado. '
+        'Se exige nombre y apellidos completos y equipo preparado. El club puede quedar pendiente si el PDF no lo indica; si hay texto de club, debe identificarse. '
         'Las posibles abreviaturas o apellidos omitidos siguen en revisión aunque tengan una puntuación baja. '
         'La separación de nombre y apellidos es provisional y puede corregirse después en Gestión de deportistas.')
     umbral=st.number_input('Umbral para crear fichas nuevas (similitud inferior)',
@@ -207,7 +207,7 @@ def _participantes(proveedor, identificador, resumen, tripulantes, clubes, prefi
 
 
 def _nuevos(proveedor, identificador, resumen, nuevas, tripulantes, clubes, prefijo, al_guardar, datos_regata, revision):
-    st.caption('Solo se ofrecen altas sin fichas similares y con el club confirmado. Revisa la separación de nombres y apellidos. '
+    st.caption('Solo se ofrecen altas sin fichas similares. Si el PDF indica un club, debe estar confirmado; si no lo indica, queda sin registrar. Revisa la separación de nombres y apellidos. '
                'Se asignará un identificador TEMP- a cada ficha; no es un DNI. El nacimiento desconocido seguirá sin registrar. '
                'Los Datos de la regata indicados arriba se usarán para incorporar los resultados.')
     previsiones = [dict(participante=r['participante']['id_participante_importado'],

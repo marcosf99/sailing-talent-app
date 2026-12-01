@@ -2,6 +2,7 @@
 from datetime import date
 from decimal import Decimal
 from difflib import SequenceMatcher
+from functools import lru_cache
 import hashlib
 import json
 import re
@@ -24,6 +25,7 @@ _CAMPOS = {'dni', 'nombre', 'apellidos', 'fecha_nacimiento', 'sexo', 'id_club',
            'rol_propuesto', 'observaciones_revision', 'recordar_nombre', 'descartar_dnis'}
 
 
+@lru_cache(maxsize=8192)
 def normalizar(valor):
     texto = ''.join(c for c in unicodedata.normalize('NFKD', valor or '')
                     if not unicodedata.combining(c))
@@ -63,6 +65,7 @@ def apellido_omitido(participante, ficha):
                 len(aa) != len(ab) and aa[:min(len(aa),len(ab))] == ab[:min(len(aa),len(ab))])
 
 
+@lru_cache(maxsize=16384)
 def nombres_propios_compatibles(nombre, otro):
     """No dejar que los apellidos oculten nombres distintos; tolerar erratas e iniciales."""
     ignorar = {'de', 'del', 'la', 'las', 'los', 'y'}
@@ -128,7 +131,7 @@ def _candidatos(conexion, participante, consulta='', limite=10, *, fichas=None, 
     documento = (participante.get('documento_propuesto') or '').upper()
     nombre_club = participante.get('club_original') or ''
     id_club = participante.get('id_club_identificado')
-    aliases = {a['id_club'] for a in (datos.aliases_revision(conexion) if aliases is None else aliases)
+    aliases = {a['id_club'] for a in (datos.aliases_revision(conexion,participante.get('huella_documento')) if aliases is None else aliases)
                if a['texto_normalizado'] == normalizar(nombre_club)}
     consulta_normal = normalizar(consulta)
     nombre_original = participante['nombre_original']
@@ -137,23 +140,27 @@ def _candidatos(conexion, participante, consulta='', limite=10, *, fichas=None, 
     salida = []
     for ficha in (datos.fichas_revision(conexion) if fichas is None else fichas):
         completo = ficha['nombre'] + ' ' + ficha['apellidos']
-        nombre = _similitud_nombre(origen, completo)
-        if origen != nombre_original:
-            nombre = max(nombre, _similitud_nombre(nombre_original, completo))
-        nombre_texto = nombre
-        abreviado=nombre_compatible_abreviado(origen,completo)
         mismo_documento = bool(documento and ficha['dni'].upper() == documento)
         decisiones = [m for m in ficha.get('memoria_nombres', [])
                       if m['id_club'] == id_club and m['nombre_normalizado'] == clave_original]
         descartada = any(m['tipo']=='descarte' for m in decisiones)
         variante = any(m['tipo']=='variante' for m in decisiones) and not descartada
+        propio_compatible=nombres_propios_compatibles(nombre_propio, ficha['nombre'])
+        orden_distinto=(not propio_compatible and sorted(normalizar(origen).split())==sorted(normalizar(completo).split()))
+        # Descartar nombres incompatibles antes de la comparación costosa de
+        # apellidos. Documento, memoria confirmada y búsqueda manual prevalecen.
+        if (not consulta and not mismo_documento and not variante and
+                not propio_compatible and not orden_distinto):
+            continue
+        nombre = _similitud_nombre(origen, completo)
+        if origen != nombre_original:
+            nombre = max(nombre, _similitud_nombre(nombre_original, completo))
+        nombre_texto = nombre
+        abreviado=nombre_compatible_abreviado(origen,completo)
         if variante:
             nombre = 1.0
         if descartada and not consulta and not mismo_documento:
             continue
-        if (not consulta and not mismo_documento and not variante and
-                not nombres_propios_compatibles(nombre_propio, ficha['nombre'])):
-            continue  # Apellidos y club compartidos no compensan un nombre distinto.
         if consulta:
             buscable = normalizar(completo + ' ' + ficha['dni'] + ' ' + ' '.join(m['nombre_normalizado'] for m in ficha.get('memoria_nombres',[]) if m['tipo']=='variante'))
             if not all(t in buscable for t in consulta_normal.split()):
@@ -193,7 +200,9 @@ def _candidatos(conexion, participante, consulta='', limite=10, *, fichas=None, 
             motivos.append('Coincide la federación de la fuente o del club identificado')
         puntuacion = 1.0 if (mismo_documento or variante) else min(.99999, .88 * nombre + .1 * club + .02 * misma_fed)
         omitido = apellido_omitido(participante, ficha)
-        conflicto_contexto = False
+        conflicto_contexto = orden_distinto
+        if orden_distinto:
+            motivos.append('Mismas palabras con nombre y apellidos en otro orden: confirmar identidad y separación antes de vincular')
         if omitido and not mismo_documento and not variante:
             if distinta_fed:
                 motivos.append('Falta un apellido y la federación indicada es distinta (fuente o club identificado)')

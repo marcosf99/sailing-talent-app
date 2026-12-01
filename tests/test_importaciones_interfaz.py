@@ -51,6 +51,25 @@ class VistaPrevia(unittest.TestCase):
         self.assertEqual([m.value for m in self.at.metric], ['1', '1', '0'])
         self.mocks[2].assert_not_called()
 
+    def test_secciones_del_pdf_se_guardan_por_separado(self):
+        cab=[(20,'Rank'),(80,'SailNo'),(180,'Helm'),(300,'Cat'),
+             (360,'R1'),(420,'Total'),(500,'Net'),(555,'Other')]
+        archivo=BytesIO(crear_pdf([[['1','ESP 10','Ana Lago','W','','8','5',''],
+                                    ['1','ESP 11','Luis Rios','M','','9','6','']]],encabezados=cab))
+        archivo.name='dos_clasificaciones.pdf'
+        self.mocks[0].return_value=archivo
+        self.analizar();self.configurar()
+        self.at.selectbox(key='importacion_seccion').set_value('Masculina').run()
+        self.at.text_input(key='importacion_nombre').set_value('Regata').run()
+        self.revisar()
+        self.at.button(key='importacion_guardar').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        _,_,campos,filas=self.mocks[2].call_args.args
+        self.assertEqual(campos['nombre_competicion_propuesto'],'Regata · Masculina')
+        self.assertEqual(len(filas),1)
+        self.assertEqual(filas[0]['participantes'][0]['nombre_original'],'Luis Rios')
+        self.assertTrue(self.at.selectbox(key='importacion_seccion').disabled)
+
     def test_columnas_repetidas_se_distinguen_y_net_es_sugerencia(self):
         self.analizar()
         self.assertEqual(self.at.selectbox(key='importacion_mapa_posicion_general').value, 'c0')
@@ -74,6 +93,23 @@ class VistaPrevia(unittest.TestCase):
         self.assertEqual(filas[0]['participantes'][0]['nombre_original'], 'Ana Lago')
         self.at.run()
         self.mocks[2].assert_called_once()
+
+    def test_sailti_con_bow_precarga_nombres_por_defecto(self):
+        posiciones=[20,55,120,155,360,420,480,555]
+        cab=list(zip(posiciones,['Pos','Sail #','Bow','Crew / Club','Cat','1','TOTAL','NET']))
+        archivo=BytesIO(crear_pdf([[['1','ESP 123','','LAGO, Ana / CN Norte / Marca','u19','3','12','8']]],
+            encabezados=cab,posiciones=posiciones))
+        archivo.name='clasificacion_sailti.pdf'
+        self.mocks[0].return_value=archivo
+        self.analizar();self.configurar()
+        self.assertEqual(self.at.selectbox(key='importacion_nombres_1').value,'automatico')
+        self.revisar()
+        self.at.button(key='importacion_guardar').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        filas=self.mocks[2].call_args.args[3]
+        self.assertEqual(filas[0]['participantes'][0]['nombre_propuesto'],'Ana')
+        self.assertEqual(filas[0]['participantes'][0]['apellidos_propuestos'],'LAGO')
+        self.assertEqual(filas[0]['participantes'][0]['club_original'],'CN Norte')
 
     def test_error_de_guardado_conserva_vista_sin_exponer_credenciales(self):
         self.analizar();self.configurar();self.revisar()

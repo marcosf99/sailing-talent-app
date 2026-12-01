@@ -112,6 +112,11 @@ def mostrar(proveedor, motor, lectura):
         st.success(f'Borrador {guardada["id"]} guardado en {guardada["proveedor"]}. Queda pendiente de revisión antes de crear resultados definitivos.')
     for aviso in resultado['avisos']:
         st.warning(aviso)
+    if resultado.get('secciones'):
+        seccion=st.selectbox('Clasificación independiente del documento',resultado['secciones'],
+            key='importacion_seccion',disabled=bloqueada,
+            help='Cada clasificación se guarda como un borrador distinto. No se mezclan puestos de categorías o divisiones independientes.')
+        resultado={**resultado,'seccion_seleccionada':seccion,'filas':[f for f in resultado['filas'] if f.get('seccion_original')==seccion]}
     st.caption(f'{len(resultado["filas"])} filas detectadas en {len(resultado["paginas"])} páginas. Comprueba el recuento con el original.')
     if resultado['clase_detectada']:
         st.info(f'Texto de clase detectado en el documento: {resultado["clase_detectada"]}. '
@@ -165,9 +170,10 @@ def mostrar(proveedor, motor, lectura):
     if tripulantes > 10:
         st.error('La vista previa admite hasta diez miembros por embarcación.')
         return
-    opciones_nombres = ['manual'] + (['nombre_club'] if tripulantes == 1 else ['dobles_escora','dobles_sailti'] if tripulantes==2 else [])
+    opciones_nombres = (['automatico'] if resultado.get('perfil') else [])+['manual'] + (['nombre_club'] if tripulantes == 1 else ['dobles_escora','dobles_sailti'] if tripulantes==2 else [])
     modo = st.selectbox('Tratamiento de los nombres', opciones_nombres,
-                        format_func=lambda v: {'manual': 'Revisar y escribir cada miembro en la tabla',
+                        format_func=lambda v: {'automatico':'Usar nombres y clubes del formato reconocido',
+                                               'manual': 'Revisar y escribir cada miembro en la tabla',
                                                'nombre_club': 'Individual: primera línea = nombre; siguientes líneas = club',
                                                'dobles_escora': 'Dobles · Escora: dos nombres y clubes al final',
                                                'dobles_sailti': 'Dobles · Sailti: apellido, nombre / club por miembro'}[v],
@@ -195,7 +201,7 @@ def mostrar(proveedor, motor, lectura):
                     for p,rol in zip(fila['participantes'],('Patron','Tripulante')):p['rol_propuesto']=rol
     st.subheader('Revisión de filas y participantes')
     st.caption('Escribe cada miembro en su propia columna. Los nombres originales permanecen en Texto participantes. Las filas incompletas se conservarán pendientes de corrección.')
-    version = hashlib.sha256(json.dumps([mapeo, modo, tripulantes,patron_primero], sort_keys=True).encode()).hexdigest()[:12]
+    version = hashlib.sha256(json.dumps([mapeo, modo, tripulantes,patron_primero,resultado.get('seccion_seleccionada')], sort_keys=True).encode()).hexdigest()[:12]
     avisos = sum(bool(f['datos_originales'].get('avisos_extraccion')) for f in filas)
     if avisos:st.warning(f'{avisos} filas necesitan revisar la separación de nombres o los clubes. Consulta Revisión de nombres y la página original.')
     marco = st.data_editor(_marco_edicion(filas, resultado, mapeo, tripulantes),
@@ -223,6 +229,9 @@ def mostrar(proveedor, motor, lectura):
                  hide_index=True, width='stretch')
     st.subheader('Guardar borrador')
     nombre = st.text_input('Nombre de la competición', key='importacion_nombre', disabled=bloqueada)
+    if resultado.get('seccion_seleccionada'):
+        nombre=(nombre+' · '+resultado['seccion_seleccionada']).strip(' ·')
+        st.caption('Nombre con clasificación independiente: '+nombre)
     a, b = st.columns(2)
     inicio = a.date_input('Fecha de inicio (opcional por ahora)', value=None, key='importacion_inicio', disabled=bloqueada)
     fin = b.date_input('Fecha de fin (opcional por ahora)', value=None, key='importacion_fin', disabled=bloqueada)
@@ -245,6 +254,9 @@ def mostrar(proveedor, motor, lectura):
             with st.spinner('Guardando la fuente y el borrador…'):
                 identificador = documentos.guardar_en_proveedor(proveedor, contenido, campos, editadas)
         except (servicio.ValidacionError, servicio.ConflictoError) as error:
+            st.error(str(error))
+            return
+        except documentos.ErrorAlmacenamiento as error:
             st.error(str(error))
             return
         except (SQLAlchemyError, KeyError, OSError):

@@ -13,21 +13,31 @@ def clave(nombre):
 
 
 def guardar(c, participante, dni, tipo):
-    club=participante.get('id_club_identificado')
-    normal=clave(participante['nombre_original'])
-    if not club or not normal:
-        raise ValidacionError('Confirma el club de la fuente antes de recordar decisiones de identidad.')
-    parametros=dict(dni=dni,club=club,normal=normal,original=participante['nombre_original'],
-                    origen=participante['id_participante_importado'])
-    # Corregir expresamente una decisión elimina su opuesta, sin afectar homónimos.
-    opuesta=TABLAS['descarte' if tipo=='variante' else 'variante']
-    c.execute(text(f'DELETE FROM public.{opuesta} WHERE dni_deportista=:dni AND id_club=:club AND nombre_normalizado=:normal'),parametros)
-    c.execute(text(f'''INSERT INTO public.{TABLAS[tipo]}
-        (dni_deportista,id_club,nombre_original,nombre_normalizado,id_participante_origen)
-        VALUES (:dni,:club,:original,:normal,:origen)
-        ON CONFLICT (dni_deportista,id_club,nombre_normalizado) DO UPDATE SET
-        nombre_original=excluded.nombre_original,id_participante_origen=excluded.id_participante_origen,
-        confirmado_en=CURRENT_TIMESTAMP'''),parametros)
+    guardar_lote(c, [(participante,dni,tipo)])
+
+
+def guardar_lote(c, decisiones):
+    """Agrupa las decisiones sin una ida y vuelta por cada nombre confirmado."""
+    ultimas = {}
+    for participante,dni,tipo in decisiones:
+        club = participante.get('id_club_identificado')
+        normal = clave(participante['nombre_original'])
+        if tipo not in TABLAS or not club or not normal:
+            raise ValidacionError('Confirma el club de la fuente antes de recordar decisiones de identidad.')
+        ultimas[(dni,club,normal)] = (tipo,dict(dni=dni,club=club,normal=normal,
+            original=participante['nombre_original'],origen=participante['id_participante_importado']))
+    for tipo,tabla in TABLAS.items():
+        parametros = [p for t,p in ultimas.values() if t == tipo]
+        if not parametros:continue
+        opuesta = TABLAS['descarte' if tipo=='variante' else 'variante']
+        # La última decisión explícita elimina su opuesta sin afectar homónimos.
+        c.execute(text(f'DELETE FROM public.{opuesta} WHERE dni_deportista=:dni AND id_club=:club AND nombre_normalizado=:normal'),parametros)
+        c.execute(text(f'''INSERT INTO public.{tabla}
+            (dni_deportista,id_club,nombre_original,nombre_normalizado,id_participante_origen)
+            VALUES (:dni,:club,:original,:normal,:origen)
+            ON CONFLICT (dni_deportista,id_club,nombre_normalizado) DO UPDATE SET
+            nombre_original=excluded.nombre_original,id_participante_origen=excluded.id_participante_origen,
+            confirmado_en=CURRENT_TIMESTAMP'''),parametros)
 
 
 def listar(engine, identificador):

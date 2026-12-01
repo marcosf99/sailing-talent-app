@@ -43,6 +43,35 @@ class MemoriaNombres(unittest.TestCase):
     def test_no_se_aplica_a_otro_club(self):
         self.vincular(self.crear(),recordar_nombre=True)
         self.assertEqual(self.candidatos(self.crear(club=2)),[])
+
+    def test_decision_confirmada_prevalece_sobre_parecido_no_confirmado(self):
+        self.vincular(self.crear(),recordar_nombre=True)
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO deportista(dni,nombre,apellidos,id_club) VALUES ('D3','Anita','Peralta Salas',1)")
+        otro=self.crear()
+        propuesta=lotes.cargar_resumen(self.engine,otro)['propuestas'][0]
+        self.assertEqual(propuesta['propuesta']['dni'],'D1')
+        self.assertTrue(propuesta['propuesta']['variante_confirmada'])
+        self.assertIsNone(self.persona(otro)['dni_deportista_confirmado'])
+
+    def test_decision_reutiliza_borrador_ya_existente_sin_confirmarlo_a_ciegas(self):
+        primero=self.crear()
+        segundo=self.crear()
+        self.assertFalse(lotes.cargar_resumen(self.engine,segundo)['propuestas'][0]['propuesta'])
+        self.vincular(primero,recordar_nombre=True)
+        self.assertEqual(lotes.cargar_resumen(self.engine,segundo)['propuestas'][0]['propuesta']['dni'],'D1')
+        self.assertIsNone(self.persona(segundo)['dni_deportista_confirmado'])
+
+    def test_memoria_de_veinte_nombres_se_escribe_en_dos_operaciones(self):
+        p=self.persona(self.crear())
+        decisiones=[({**p,'nombre_original':'Variante ficticia '+str(i)},'D1','variante') for i in range(20)]
+        consultas=[]
+        def contar(c,cu,q,p,ctx,many):
+            if q.lstrip().split()[0].upper() in ('INSERT','DELETE'):consultas.append(q)
+        event.listen(self.engine,'before_cursor_execute',contar)
+        with self.engine.begin() as c:m.guardar_lote(c,decisiones)
+        self.assertEqual(len(consultas),2)
+        self.assertEqual(self.contar('variante_nombre_deportista'),20)
     def test_sin_club_se_revierte_el_vinculo_y_la_memoria(self):
         ident=self.crear(club=None)
         with self.assertRaisesRegex(ValidacionError,'club'):self.vincular(ident,recordar_nombre=True)

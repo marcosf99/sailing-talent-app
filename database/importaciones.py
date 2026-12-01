@@ -135,10 +135,11 @@ def listar_coincidencias(conexion, identificador):
 def contexto_participante(conexion, identificador):
     r = conexion.execute(text("""
         SELECT p.*, f.id_importacion, f.cumple_criterio, f.posicion_general,
-               f.numero_vela_original,
+               f.numero_vela_original,i.huella_documento,
                f.estado AS estado_fila, fa.nombre AS federacion_club_identificado
         FROM public.participante_importado p
         JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
+        JOIN public.importacion_clasificacion i ON i.id_importacion=f.id_importacion
         LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
         LEFT JOIN public.federacion_autonomica fa ON fa.id_federacion=c.id_federacion
         WHERE p.id_participante_importado=:id
@@ -236,13 +237,17 @@ def fichas_revision(conexion):
     return list(fichas.values())
 
 
-def aliases_revision(conexion):
-    # Los alias con contexto requieren elegir ese contexto expresamente; no se
-    # aplican como si fueran abreviaturas universales de un club.
+def aliases_revision(conexion, huella=None):
+    # Solo el documento exacto puede usar sus equivalencias particulares.
+    # Un alias SHA256 no se propaga a otra regata con las mismas siglas.
     return [dict(r) for r in conexion.execute(text("""
-        SELECT texto_normalizado, id_club FROM public.alias_club
-        WHERE contexto_fuente IS NULL OR BTRIM(contexto_fuente)=''
-    """)).mappings()]
+        SELECT a.texto_normalizado,a.id_club FROM public.alias_club a
+        WHERE a.contexto_fuente=:contexto OR (
+            (a.contexto_fuente IS NULL OR BTRIM(a.contexto_fuente)='')
+            AND NOT EXISTS (SELECT 1 FROM public.alias_club especifico
+                WHERE especifico.texto_normalizado=a.texto_normalizado
+                  AND especifico.contexto_fuente=:contexto))
+    """),{'contexto':'sha256:'+huella if huella else None}).mappings()]
 
 
 def ficha_por_documento(conexion, dni):

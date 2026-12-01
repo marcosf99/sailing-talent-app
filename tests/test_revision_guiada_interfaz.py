@@ -32,10 +32,13 @@ class RevisionGuiada(unittest.TestCase):
         self.revision=individual.cargar_revision(self.helper.engine,self.helper.ident)
         self.resumen=self.helper.resumen
         with self.helper.engine.connect() as c:self.clubes=consultas.clubes_revision(c)
+        def comprobar(motor,ident,version,umbral,campos):
+            return s.plan_revision_rapida(self.revision,self.resumen,umbral,campos)
         parches=[patch.object(s,'cargar_resumen',side_effect=lambda *a:copy.deepcopy(self.resumen)),
             patch.object(individual,'cargar_revision',side_effect=lambda *a:copy.deepcopy(self.revision)),
             patch.object(datos,'cargar_clubes',return_value=self.clubes),
-            patch.object(s,'guardar_en_proveedor',return_value=dict(vinculados=1,creados=1,resultados_incorporados=1,pendientes=0,participantes=2))]
+            patch.object(s,'guardar_en_proveedor',return_value=dict(vinculados=1,creados=1,resultados_incorporados=1,pendientes=0,participantes=2)),
+            patch.object(s,'prevalidar_plan',side_effect=comprobar)]
         self.mocks=[p.start() for p in parches]
         for p in parches:self.addCleanup(p.stop)
         self.at=AppTest.from_string(SCRIPT,default_timeout=15)
@@ -90,3 +93,27 @@ class RevisionGuiada(unittest.TestCase):
         next(b for b in self.at.button if b.label=='Guardar 1 resultado preparado').click().run()
         self.assertTrue(any('No se guardó el lote' in e.value for e in self.at.error))
         self.assertEqual(len(self.at.success),0)
+
+    def test_prevalidacion_impide_ofrecer_equipo_incompatible(self):
+        plan=s.plan_revision_rapida(self.revision,self.resumen,.75,self.helper.meta)
+        barco=plan['preparadas'].pop()
+        plan['pendientes'].append(dict(fila=barco['fila'],puesto=barco['puesto'],nombres=barco['nombres'],
+            participantes=[p['id_participante_importado'] for p in self.revision['participantes']],
+            motivo='Ana Pérez: la unidad cerrada no cubre la regata.'))
+        self.mocks[4].side_effect=None
+        self.mocks[4].return_value=plan
+        self.at.run()
+        self.assertFalse(any(b.label=='Guardar 1 resultado preparado' for b in self.at.button))
+        next(b for b in self.at.button if b.label=='Resolver 1 caso pendiente').click().run()
+        self.assertTrue(any('unidad cerrada' in i.value for i in self.at.info))
+        self.mocks[3].assert_not_called()
+
+    def test_guardado_parcial_informa_que_barco_sigue_pendiente(self):
+        self.mocks[3].return_value=dict(vinculados=1,creados=1,resultados_incorporados=1,pendientes=1,
+            incidencias=[dict(fila=99,puesto=3,nombres='Beltrán / Javier',motivo='Equipo incompatible')])
+        self.at.run()
+        next(b for b in self.at.button if b.label=='Guardar 1 resultado preparado').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertTrue(any('1 resultados guardados' in m.value for m in self.at.success))
+        self.assertTrue(any('Las demás se han guardado completas' in m.value for m in self.at.warning))
+        self.assertEqual(self.at.dataframe[0].value.iloc[0]['Participantes'],'Beltrán / Javier')

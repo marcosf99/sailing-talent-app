@@ -178,27 +178,18 @@ class TestInterfaz(unittest.TestCase):
             self.assertTrue(any('4.º internacional aporta 500' in c.value for c in at.caption))
             self.assertFalse(at.checkbox(key='consulta_detalle_deportivo').value)
 
-    def test_completar_nacimiento_solo_al_guardar_y_refresca_edad(self):
+    def test_nacimiento_pendiente_abre_editor_unico_de_la_ficha_seleccionada(self):
         from services import deportistas
-        nacimiento=[None]
-        def ficha_editable(motor,dni,fecha):
-            c=ficha(motor,dni,fecha)
-            if dni.endswith('4'):
-                c['ficha']['fecha_nacimiento']=nacimiento[0]
-                c['ficha']['edad']=14 if nacimiento[0] else None
-            return c
-        def guardar(proveedor,dni,valor,anterior):
-            self.assertEqual((proveedor,dni,anterior),('supabase','STDEMO0004',None))
-            nacimiento[0]=valor
-        with patch.object(datos,'cargar_ficha',side_effect=ficha_editable),patch.object(deportistas,'guardar_nacimiento_en_proveedor',side_effect=guardar) as guardado:
+        with patch.object(st,'switch_page') as navegar,patch.object(deportistas,'guardar_en_proveedor') as guardado:
             at=self.app.run();at.selectbox(key='regatista').set_value('STDEMO0004').run()
             guardado.assert_not_called()
-            next(d for d in at.date_input if d.label=='Fecha de nacimiento confirmada').set_value(date(2012,1,4))
-            next(b for b in at.button if b.label=='Guardar fecha de nacimiento').click().run()
-            guardado.assert_called_once()
+            self.assertFalse(any(d.label=='Fecha de nacimiento confirmada' for d in at.date_input))
+            at.button(key='consulta_editar_ficha').click().run()
             self.assertEqual(len(at.exception),0)
-            self.assertTrue(any('Año de nacimiento: 2012' in c.value for c in at.caption))
-            self.assertTrue(any('Fecha de nacimiento guardada' in s.value for s in at.success))
+            navegar.assert_called_once()
+            self.assertEqual(navegar.call_args.args[0].url_path,'gestion-deportistas')
+            self.assertEqual(at.session_state['gestion_ficha_solicitada'],('supabase','STDEMO0004'))
+            guardado.assert_not_called()
 
     def test_cierres_edad_solo_si_vencidos_y_una_vez_por_dia(self):
         self.edad.return_value = [{'id_unidad': 7}]

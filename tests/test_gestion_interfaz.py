@@ -26,6 +26,55 @@ class TestFormularios(unittest.TestCase):
     def guardar(self):next(x for x in self.at.button if x.label in ('Crear deportista','Guardar cambios')).click().run()
     def test_nunca_guarda_al_abrir(self):
         self.at.run();self.assertEqual(len(self.at.exception),0);self.m[3].assert_not_called()
+    def test_acceso_directo_no_repite_busqueda_ni_depende_del_limite_del_listado(self):
+        self.m[1].return_value=[]
+        self.at.session_state['gestion_ficha_solicitada']=('supabase',ORIGINAL['dni'])
+        self.at.run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.at.radio(key='gestion_modo').value,'Editar ficha')
+        self.assertEqual(self.campo('DNI / documento').value,ORIGINAL['dni'])
+        self.m[1].assert_not_called()
+        self.m[2].assert_called_once_with('motor',ORIGINAL['dni'])
+        self.m[3].assert_not_called()
+    def test_solicitud_de_otro_proveedor_no_abre_su_ficha(self):
+        self.at.session_state['gestion_ficha_solicitada']=('cloudsql',ORIGINAL['dni'])
+        self.at.run()
+        self.assertEqual(self.at.radio(key='gestion_modo').value,'Añadir deportista')
+        self.m[2].assert_not_called()
+    def test_ficha_directa_eliminada_no_se_sustituye_por_otra(self):
+        self.at.session_state['gestion_ficha_solicitada']=('supabase',ORIGINAL['dni'])
+        self.m[2].return_value=None
+        self.at.run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertTrue(any('ya no existe' in a.value for a in self.at.warning))
+        self.m[1].assert_not_called()
+        self.m[3].assert_not_called()
+    def test_acceso_directo_conserva_ficha_tras_cambiar_documento(self):
+        self.at.session_state['gestion_ficha_solicitada']=('supabase',ORIGINAL['dni'])
+        self.m[2].side_effect=lambda m,d:{**ORIGINAL,'dni':d}
+        self.m[3].return_value='12345678Z'
+        self.at.run()
+        self.campo('DNI / documento').set_value('12345678Z')
+        self.guardar()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.at.session_state['gestion_acceso_directo'],('supabase','12345678Z'))
+        self.assertEqual(self.campo('DNI / documento').value,'12345678Z')
+    def test_navegacion_real_abre_el_mismo_formulario(self):
+        script='''
+import streamlit as st
+from app import gestion_deportistas as g
+def lectura(clave,funcion,*args):return funcion(*args)
+def consulta():g.acceso_edicion('supabase','STDEMO0001',pagina,clave='ir_ficha')
+def gestion():g.mostrar('supabase','motor',lectura)
+pagina=st.Page(gestion,title='Gestión',url_path='gestion-deportistas')
+st.navigation([st.Page(consulta,title='Consulta',default=True),pagina]).run()
+'''
+        self.at=AppTest.from_string(script,default_timeout=10).run()
+        self.at.button(key='ir_ficha').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.campo('DNI / documento').value,ORIGINAL['dni'])
+        self.m[1].assert_not_called()
+        self.m[3].assert_not_called()
     def test_alta_confirmada_limpia_formulario(self):
         at=self.at.run()
         self.campo('DNI / documento').set_value('PRUEBA-001')
@@ -53,6 +102,29 @@ class TestFormularios(unittest.TestCase):
         self.assertEqual(self.m[3].call_args.args[1]['nombre'],'Alba María')
         self.assertEqual(self.m[3].call_args.args[1]['dni'],'12345678Z')
         self.assertEqual(self.m[3].call_args.args[2]['nombre'],'Alba')
+    def test_cambiar_nacimiento_fuerza_revision_edad_solo_del_proveedor_guardado(self):
+        at=self.at.run();at.radio[0].set_value('Editar ficha').run()
+        at.session_state['edad_revisada_supabase']='revisado hoy'
+        at.session_state['edad_revisada_cloudsql']='revisado hoy'
+        next(c for c in at.date_input if c.label=='Fecha de nacimiento (opcional)').set_value(date(2010,1,4)).run()
+        self.guardar()
+        self.assertEqual(len(at.exception),0)
+        self.assertNotIn('edad_revisada_supabase',at.session_state)
+        self.assertEqual(at.session_state['edad_revisada_cloudsql'],'revisado hoy')
+        self.assertEqual(self.m[3].call_args.args[1]['fecha_nacimiento'],date(2010,1,4))
+    def test_editar_nombre_sin_cambiar_nacimiento_no_repite_revision_edad(self):
+        at=self.at.run();at.radio[0].set_value('Editar ficha').run()
+        at.session_state['edad_revisada_supabase']='revisado hoy'
+        self.campo('Nombre *').set_value('Alba María')
+        self.guardar()
+        self.assertEqual(at.session_state['edad_revisada_supabase'],'revisado hoy')
+    def test_nacimiento_no_guardado_no_fuerza_cierre(self):
+        at=self.at.run();at.radio[0].set_value('Editar ficha').run()
+        at.session_state['edad_revisada_supabase']='revisado hoy'
+        next(c for c in at.date_input if c.label=='Fecha de nacimiento (opcional)').set_value(date(2010,1,4)).run()
+        self.m[3].side_effect=s.ConflictoError('Recarga la ficha.')
+        self.guardar()
+        self.assertEqual(at.session_state['edad_revisada_supabase'],'revisado hoy')
     def test_conflicto_no_limpia_borrador(self):
         at=self.at.run();at.radio[0].set_value('Editar ficha').run()
         self.campo('Nombre *').set_value('Cambio pendiente')

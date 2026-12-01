@@ -31,8 +31,14 @@ def mostrar(proveedor, motor, lectura):
     st.write("Crea equipos y finaliza su actividad conservando la trayectoria y los resultados.")
     etiqueta = "Supabase" if proveedor == "supabase" else "Google Cloud SQL"
     st.info(f"Los cambios se guardarán únicamente en {etiqueta}.")
+    vista=st.radio('Vista de unidades',['Unidades competitivas','Posibles transiciones'],
+                   horizontal=True,key='unidades_vista')
+    if vista=='Posibles transiciones':
+        from app import posibles_transiciones
+        posibles_transiciones.mostrar(proveedor,motor,lectura)
+        return
     st.caption("Un regatista puede pertenecer a varias unidades abiertas de la misma clase, con distintas parejas o roles. El cierre lo decide el usuario; no se duplican unidades del mismo equipo y roles.")
-    st.caption("Las unidades permanecen abiertas hasta su cierre manual. Optimist es la excepción: al superar el año en que cumple 14, el cierre por edad se aplica al abrir la aplicación. Sin nacimiento registrado no se calcula el cierre.")
+    st.caption("Las unidades permanecen abiertas hasta su cierre manual. Optimist e ILCA 4 tienen cierre por edad: 31 de diciembre del año en que cumple 15 y 17, respectivamente. Se aplica al abrir la aplicación una vez vencido el límite; sin nacimiento registrado no se calcula el cierre.")
     mensaje = st.session_state.pop("unidades_guardado", None)
     if mensaje:
         st.success(mensaje)

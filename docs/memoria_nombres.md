@@ -11,7 +11,9 @@ La clave es `(dni_deportista, id_club, nombre_normalizado)`. No se impone que un
 
 ## Uso
 
-En Revisión de participantes, abre la revisión individual, selecciona o crea la ficha correcta y confirma el club de la fuente. Opcionalmente marca **Recordar este nombre como variante de la ficha confirmada** y selecciona las otras fichas que sean personas distintas. Se guarda todo con la revisión; si falla la incorporación asociada del resultado, también se revierte la memoria de esa operación.
+En Revisión de participantes, abre la revisión individual, selecciona o crea la ficha correcta y confirma el club de la fuente. **Recordar este nombre como variante de la ficha confirmada** viene marcado cuando se conoce el club y puede desmarcarse. Al crear una ficha nueva se seleccionan como descartes las otras fichas similares mostradas; revísalas antes de confirmar que es una persona distinta. Se guarda todo con la revisión; si falla la incorporación asociada del resultado, también se revierte la memoria de esa operación.
+
+La revisión guiada recuerda por defecto las vinculaciones y las altas confirmadas con club conocido. No se aplica esa memoria a otro club ni se inventa un club cuando falta. Las escrituras de memoria del lote se agrupan para evitar consultas por cada nombre. Si una embarcación falla, tampoco se conserva su memoria; las decisiones de las embarcaciones guardadas sí se conservan.
 
 En la tabla de vínculos por lotes puedes marcar **Recordar los nombres seleccionados como variantes de sus fichas**. Esto exige confirmar los vínculos y el club de cada persona; no convierte una propuesta en una identidad automáticamente.
 
@@ -19,7 +21,7 @@ Para rectificar, abre **Consultar o corregir decisiones de nombres recordadas**.
 
 ## Reutilización
 
-Una variante exacta confirmada se considera evidencia fuerte en futuras clasificaciones del mismo club. Si hay varios candidatos equivalentes o fechas de nacimiento contradictorias, el lote sigue pendiente de revisión. El documento exacto tiene prioridad. Los descartes se omiten de las propuestas ordinarias; la búsqueda manual permite recuperarlos y advierte de la decisión previa.
+Una variante exacta confirmada se reutiliza también al actualizar otros borradores pendientes del mismo club y prevalece sobre un parecido no confirmado. Si hay varias variantes confirmadas para personas distintas o fechas de nacimiento contradictorias, el caso sigue pendiente de revisión. El documento exacto tiene prioridad. Los descartes se omiten de las propuestas ordinarias; la búsqueda manual permite recuperarlos y advierte de la decisión previa. Las identidades ya incorporadas no se reescriben al recordar una decisión.
 
 Las propuestas siguen necesitando confirmación humana. No se entrenan modelos ni se generan recuerdos a partir de decisiones antiguas. Los cambios de club requieren revisar el nuevo contexto. La lectura del catálogo y de su memoria se hace en una consulta conjunta, no una consulta por regatista.
 

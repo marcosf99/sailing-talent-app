@@ -50,7 +50,8 @@ def revisar_cierres_por_edad(proveedor):
     """Comprobar el día real, independientemente de la fecha histórica de consulta."""
     clave = 'edad_revisada_' + proveedor
     avisos = 'edad_incidencias_' + proveedor
-    if st.session_state.get(clave) != date.today():
+    criterio=(date.today(),tuple(sorted(edad_clases.EDADES_MAXIMAS.items())))
+    if st.session_state.get(clave) != criterio:
         try:
             pendientes = edad_clases.pendientes_por_edad(motor(proveedor))
             if pendientes:
@@ -60,9 +61,9 @@ def revisar_cierres_por_edad(proveedor):
                     st.session_state['lecturas'] = {}
             else:
                 st.session_state[avisos] = []
-            st.session_state[clave] = date.today()
+            st.session_state[clave] = criterio
         except (SQLAlchemyError, KeyError, OSError):
-            st.warning('No se pudieron comprobar los cierres por edad de Optimist. Revisa la conexión.')
+            st.warning('No se pudieron comprobar los cierres por edad de Optimist e ILCA 4. Revisa la conexión.')
             return
     for aviso in st.session_state.get(avisos, []):
         st.warning(aviso)
@@ -172,7 +173,6 @@ def pagina_consulta():
     st.title("Sailing Talent")
     st.write("Consulta de regatistas y seguimiento de su trayectoria deportiva.")
     st.caption("Explora la actividad deportiva y completa los datos necesarios para estudiar la evolución por edad.")
-    calidad_fichas.mensaje_guardado()
 
     proveedor, fecha = PROVEEDOR, FECHA
 
@@ -269,10 +269,9 @@ def pagina_consulta():
     st.caption(f'{p["sexo"] or "Sexo no registrado"} · Edad: {valor(p["edad"] if nacimiento else None, " años")} · Año de nacimiento: {anio_nacimiento} · Clase activa: {p["clases_activas"] or "Sin unidad activa"}')
     if nacimiento is None:
         st.warning('Fecha de nacimiento pendiente: es prioritaria para comparar esta trayectoria por edad.')
-        with st.expander('Completar fecha de nacimiento',expanded=True):
-            calidad_fichas.editar_nacimiento(proveedor,dni,prefijo='consulta')
     else:
         st.caption('Nacimiento: '+nacimiento.strftime('%d/%m/%Y'))
+    gestion_deportistas.acceso_edicion(proveedor,dni,PAGINA_GESTION,clave='consulta_editar_ficha')
     a, b, c = st.columns(3)
     a.metric("Participaciones", p["participaciones"])
     b.metric("Mejor puesto general", valor(p["mejor_puesto"], "º"))
@@ -372,20 +371,21 @@ def pagina_revision():
 
 def pagina_calidad():
     try:
-        calidad_fichas.mostrar(PROVEEDOR,motor(PROVEEDOR),lectura)
+        calidad_fichas.mostrar(PROVEEDOR,motor(PROVEEDOR),lectura,pagina_edicion=PAGINA_GESTION)
     except (SQLAlchemyError,KeyError,ValueError,OSError):
         st.error('No se pudo consultar la calidad de las fichas. Revisa la conexión y pulsa Actualizar datos.')
 
 
 PROVEEDOR, FECHA = configuracion()
 revisar_cierres_por_edad(PROVEEDOR)
+PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="gestion-deportistas")
 st.navigation({
     "": [
     st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
     st.Page(pagina_candidatos, title="Candidatos y comparación", url_path="candidatos"),
     ],
     "Gestión deportiva": [
-    st.Page(pagina_gestion, title="Gestión de deportistas", url_path="gestion-deportistas"),
+    PAGINA_GESTION,
     st.Page(pagina_calidad, title="Calidad de fichas", url_path="calidad-fichas"),
     st.Page(pagina_antropometria, title="Registros antropométricos", url_path="registros-antropometricos"),
     st.Page(pagina_unidades, title="Unidades competitivas", url_path="unidades-competitivas"),

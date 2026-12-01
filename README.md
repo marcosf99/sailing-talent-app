@@ -217,11 +217,17 @@ python -m streamlit run app/main.py
 `services/extraccion_clasificaciones.py` detecta tablas con puestos en su primera
 columna y una columna de vela. Reutiliza los encabezados en paginas continuadas,
 conserva los encabezados repetidos y no aplica OCR. No es un conversor universal:
-los PDF escaneados requieren OCR previo y los cambios de estructura dentro del
-mismo documento deben separarse en archivos antes de subirlos. Los nombres con
+los PDF escaneados requieren OCR previo. Los perfiles estructurados de Sailwave,
+Sailti Net points e IMCS separan país, vela, nombres y puntos. Si se detectan
+clasificaciones independientes en el mismo PDF, se elige una antes de guardar;
+cada sección crea un borrador y una competición distintos. Los cambios de
+estructura no reconocidos requieren separación o revisión manual. Los nombres con
 texto superpuesto o mal codificado requieren comparacion y transcripcion manual.
 Para una regata publicada mediante enlace, descargar su PDF y subirlo; todavia
 no se descargan documentos automaticamente desde una URL.
+
+La auditoría de carpetas y sus límites se explican en
+[`docs/archivo_clasificaciones.md`](docs/archivo_clasificaciones.md).
 
 ### Tripulaciones de 420 y 470: Escora y Sailti
 
@@ -259,9 +265,19 @@ Una fuente compartida por varias importaciones no se elimina si falla una de
 ellas; la copia puede reutilizarse al reintentar. Solo se sustituyen archivos
 completos, y se verifica la huella de las copias que ya existen.
 
-Este almacenamiento es para desarrollo local: el despliegue necesita un adaptador
-con almacenamiento persistente de objetos. Hasta entonces debe conservarse la
-carpeta local en el equipo desde el que se guardan los borradores.
+Para el despliegue se puede seleccionar `DOCUMENT_STORAGE=supabase`: los PDF se
+guardan en un depósito privado y la base conserva referencias
+`supabase-storage://clasificaciones/<sha256>.pdf`. Configurar `SUPABASE_URL`,
+`SUPABASE_STORAGE_BUCKET` y `SUPABASE_STORAGE_KEY` únicamente en el entorno del
+servidor. Se comprueba que el depósito sea privado y no se sobrescriben objetos.
+Un fallo de Storage no crea el borrador ni recurre al disco local.
+
+La activación, el ejemplo de secretos y el traslado recuperable de documentos
+anteriores están descritos en [docs/almacenamiento_pdf.md](docs/almacenamiento_pdf.md).
+El comando `python -m tools.migrar_documentos --db-provider supabase` comprueba
+las copias sin cambios; `--aplicar` las sube y actualiza referencias conservando
+los originales. No es necesaria una migración de tablas. Sin la nueva variable
+se mantiene el guardado local de desarrollo.
 
 Las pruebas generan PDF ficticios en memoria y simulan las escrituras de la
 interfaz; no incluyen clasificaciones reales ni sus datos personales en Git.
@@ -350,19 +366,20 @@ los cierres se gestionan desde **Unidades competitivas**.
 En clases individuales el rol es Patron. En dobles hacen falta ambos miembros
 confirmados, con un Patron y un Tripulante.
 
-### Cierre manual y limite de Optimist
+### Cierre manual y límites por edad
 
 Las unidades se cierran manualmente desde **Unidades competitivas**, conservando
-miembros y resultados. La unica excepcion por edad es Optimist, con el criterio
-confirmado para esta aplicacion: ultima temporada el año en que cumple **14**;
-desde el 1 de enero del año en que cumple 15 ya no se admite competir en Optimist.
+miembros y resultados. Los criterios por edad confirmados para esta aplicación
+son: Optimist hasta el 31 de diciembre del año en que cumple **15** e ILCA 4
+hasta el 31 de diciembre del año en que cumple **17**. Desde el 1 de enero del
+año en que cumple 16 o 18, respectivamente, no se admiten resultados de esas clases.
 El limite se calcula por año de nacimiento, no por el dia del cumpleaños.
 
 Mientras no haya vencido el limite, `fecha_fin` permanece NULL. No se programan
 fechas futuras. Al abrir la aplicacion o en la primera interaccion de un nuevo dia
 se comprueban las unidades abiertas del proveedor seleccionado. Solo si hay
-Optimist con limite ya pasado se abre una transaccion de escritura para cerrarlas
-con fecha efectiva 31 de diciembre del año en que cumplieron 14. **Actualizar
+unidades de Optimist o ILCA 4 con límite ya pasado se abre una transacción de escritura para cerrarlas
+con fecha efectiva 31 de diciembre del año en que cumplieron 15 o 17. **Actualizar
 datos** permite repetir la comprobacion ese mismo dia. No hay un proceso en
 segundo plano: si la aplicacion esta cerrada, se aplica el cierre al volver a abrirla.
 
@@ -372,16 +389,16 @@ resultados o un inicio posteriores al limite, se avisa y se conserva la historia
 para revision, sin truncarla automaticamente. El servicio de incorporacion
 rechaza nuevos resultados incompatibles con la edad conocida. Al incorporar una
 unidad historica cuyo limite ya paso, se guarda directamente ese cierre pasado.
-En las demas clases la edad no provoca cierre ni una fecha final automatica.
+En las demás clases la edad no provoca cierre ni una fecha final automática.
 
 Las unidades ya cerradas por versiones anteriores no se reabren automaticamente:
 el esquema no distingue ese cierre de uno decidido manualmente.
 
-Se rechazan puestos generales duplicados, participantes en varias embarcaciones
-y resultados contradictorios. Repetir una incorporacion ya completada no duplica
+Se conservan los empates publicados entre barcos o equipos distintos. Se rechazan
+participantes en varias embarcaciones de la misma regata y resultados
+contradictorios para un mismo equipo. Repetir una incorporacion ya completada no duplica
 regatas ni resultados. Un resultado previo identico puede vincularse desde otra
-importacion sin repetirlo. Los empates de la fuente se conservan en el borrador,
-pero requieren revision antes de incorporar puestos generales repetidos.
+importacion sin repetirlo. No se renumeran los puestos empatados.
 
 El borrador queda `parcialmente_importada` si faltan filas por resolver y permite
 seguir revisando sus identidades pendientes. Cuando se incorporan todas las filas
@@ -712,13 +729,21 @@ resultados muestran la edad al competir. No se suman puntos de regatas distintas
 ni se inventan edades cuando falta el nacimiento.
 
 La pantalla **Calidad de fichas** prioriza los nacimientos pendientes, agrupados
-por federación y club, y permite completar una fecha confirmada desde la propia
-pantalla. El mismo formulario está disponible en las fichas sin nacimiento.
-La fecha inicial permanece vacía: no se infiere del nombre, categoría o resultado.
-El guardado modifica únicamente el nacimiento, comprueba que no haya cambiado
-desde la lectura, conserva el identificador y el historial, e invalida las lecturas
-de la sesión. El DNI provisional no impide completar el nacimiento. Editar otros
-datos sigue disponible en Gestión de deportistas.
+por federación y club. El botón **Editar ficha**, tanto allí como en la consulta
+individual, abre directamente al deportista en el único formulario de
+**Gestión de deportistas → Editar ficha**, sin repetir la búsqueda ni depender
+del límite del listado. No hay un segundo formulario específico de nacimiento.
+La fecha desconocida permanece vacía: no se infiere del nombre, categoría o
+resultado. El guardado comprueba que la ficha no haya cambiado y conserva su
+historial. El DNI provisional no impide completar el nacimiento.
+
+Al cambiar o añadir el nacimiento se invalidan las lecturas y se vuelve a
+comprobar el cierre por edad del proveedor seleccionado en el siguiente rerun,
+aunque ya se hubiera comprobado ese día. El cierre es una transacción posterior
+al guardado: si no puede comprobarse, la fecha permanece guardada y se muestra un
+aviso. Solo se cierran unidades abiertas cuyo límite haya vencido y cuyo inicio
+y resultados sean compatibles. No se programan fechas futuras ni se modifican
+los cierres manuales existentes.
 
 No requiere cambios en el esquema. `tests/test_seguimiento.py`, las pruebas de
 consulta y `tests/test_calidad_fichas_interfaz.py` comprueban filtros, ausencia de
@@ -819,7 +844,18 @@ La revisión abre un resumen por embarcación, con las fichas existentes que se
 vincularán, las nuevas que se crearán y sus resultados. Se pueden desmarcar
 embarcaciones completas y guardar las demás con un único botón. Un equipo doble
 puede combinar una ficha existente con una nueva: vínculos, altas TEMP- y
-resultados se guardan en la misma transacción. Un conflicto revierte el lote.
+resultados de cada embarcación se guardan juntos. Antes de ofrecer el guardado se
+comprueban también edades, etapas de unidades y resultados ya existentes mediante
+consultas de lectura. Se muestra qué embarcación necesita revisión y el motivo.
+
+Al guardar se repiten las comprobaciones. Si surge un conflicto de datos, las
+embarcaciones correctas se conservan y las incompatibles quedan pendientes sin
+altas, vínculos ni unidades a medias. El resumen indica cuántos resultados se
+guardaron y qué puestos y personas requieren revisión. Tras corregirlos se puede
+reanudar sin duplicar resultados. Los fallos de conexión no se ocultan como un
+conflicto de una embarcación: se informa de que hay que comprobar el estado antes
+de reintentar. Las herramientas avanzadas conservan sus operaciones de lote
+completo; el aislamiento por embarcación corresponde a la revisión guiada.
 
 Los casos dudosos quedan en **Resolver casos pendientes**, donde se muestra una
 embarcación cada vez. Desde ahí se identifican clubes, se revisan identidades o
@@ -827,6 +863,14 @@ se completan miembros. Las equivalencias de club se aplican a las apariciones de
 mismo texto y pueden recordarse para próximas cargas. Tras resolverlos, se vuelve
 al resumen para guardar los resultados preparados. DNI y nacimiento desconocidos
 siguen pendientes en Calidad de fichas, sin inventar valores.
+
+En la revisión guiada se recuerdan los nombres de las fichas confirmadas cuando
+se conoce el club de la fuente. En la revisión individual esta opción viene
+marcada y puede desmarcarse. Al confirmar que una persona es nueva se proponen
+también los descartes de las fichas similares mostradas. Las decisiones sirven
+para otros borradores existentes y futuras cargas del mismo nombre y club, sin
+modificar identidades ya guardadas. Un DNI exacto prevalece y las memorias
+contradictorias o nacimientos incompatibles siguen requiriendo revisión.
 
 El umbral de altas se mantiene en 0,75 y puede ajustarse en un apartado plegado.
 Las propuestas se vuelven a comprobar al guardar; si han cambiado desde la vista
@@ -880,3 +924,40 @@ La conexión, la fecha de consulta y Actualizar datos están en **Ajustes de
 consulta**, un apartado plegable sobre el contenido. La conexión y la fecha
 vigentes se muestran debajo. No se utiliza una barra lateral ni estilos que
 oculten los controles nativos; la navegación usa `st.navigation(position="top")`.
+
+### Catálogo y auditoría del archivo de temporadas
+
+Después de cargar los catálogos base, Galicia y nacionales, se puede ampliar el
+catálogo con los clubes y equivalencias contrastados del archivo:
+
+```sql
+\i sql/sample_clubes_archivo.sql
+\i sql/sample_referencias_clubes.sql
+```
+
+El script es transaccional y repetible. No requiere cambios de esquema y no
+modifica fichas deportivas. Las siglas ambiguas quedan pendientes.
+Véanse [procedimiento y límites](docs/archivo_clasificaciones.md) y
+[fuentes del catálogo](docs/fuentes_clubes_archivo.md).
+Las [referencias de fuente y sus ámbitos](docs/referencias_clubes_fuente.md)
+explican los alias documentales, los patrocinadores y las excepciones confirmadas.
+
+### Posibles transiciones desde Optimist
+
+En **Gestión deportiva → Unidades competitivas → Posibles transiciones** se
+revisan las unidades abiertas de Optimist. Se muestran la última participación
+en Optimist, las regatas posteriores en otras clases, el nacimiento pendiente y
+la inactividad registrada (12 meses por defecto, configurable). Un regreso a
+Optimist posterior a la actividad en otra clase elimina ese indicio de transición.
+Abrir una unidad de otra clase sin resultados no se considera evidencia de cambio.
+
+La vista no cierra unidades ni deduce fechas de abandono. Se pueden seleccionar
+varias unidades, escribir una fecha de cierre para cada una y confirmar el lote.
+Se valida que las fichas y resultados no hayan cambiado y que cada fecha cubra
+el inicio y las regatas de esa unidad. Si una falla, no se cierra ninguna; se
+conservan resultados, miembros y unidades de otras clases. No requiere migración.
+La gestión usa el día real, independientemente de la fecha histórica de consulta.
+
+Las consultas de actividad son dos lecturas para todo el listado, no una por
+deportista. El guardado vuelve a comprobar los datos bajo bloqueo antes de cambiar
+las fechas. Las pruebas incluyen pantalla, transacción y PostgreSQL temporal.

@@ -53,6 +53,15 @@ class RevisionParticipantes(unittest.TestCase):
         self.assertEqual(s.buscar_coincidencias(self.engine, p['id_participante_importado'], "'; DROP TABLE deportista; --"), [])
         self.assertEqual(self.db.contar('deportista'), 2)
 
+    def test_mismas_palabras_en_otro_orden_requieren_revision(self):
+        p=self.persona()
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE participante_importado SET nombre_original='Perez Ana',nombre_propuesto='Perez',apellidos_propuestos='Ana' WHERE id_participante_importado=:id"),{'id':p['id_participante_importado']})
+        encontrados=s.buscar_coincidencias(self.engine,p['id_participante_importado'])
+        self.assertEqual(encontrados[0]['dni'],'D1')
+        self.assertTrue(encontrados[0]['conflicto_contexto'])
+        self.assertIn('otro orden',encontrados[0]['motivos'])
+
     def test_alias_confirmado_apoya_coincidencia(self):
         base.registrar_alias_club(self.engine, 'Club A', 1)
         p = self.persona()

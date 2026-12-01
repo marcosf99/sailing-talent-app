@@ -78,15 +78,16 @@ def _metadatos(campos):
     return salida
 
 
-def _competicion(conexion, imp, campos):
+def _competicion(conexion, imp, campos, *, solo_validar=False):
     # La clase serializa importaciones del mismo evento, incluso antes de que
     # exista una fila de competición que bloquear. El DDL no tiene clave natural.
-    clase = conexion.execute(text('SELECT id_clase FROM public.clase WHERE id_clase=:id FOR UPDATE'),
+    bloqueo = '' if solo_validar else ' FOR UPDATE'
+    clase = conexion.execute(text('SELECT id_clase FROM public.clase WHERE id_clase=:id'+bloqueo),
                              {'id': imp['id_clase']}).first()
     if clase is None:
         raise ConflictoError('La clase ya no existe.')
     if imp['id_competicion']:
-        existentes = conexion.execute(text('SELECT * FROM public.competicion WHERE id_competicion=:id FOR UPDATE')
+        existentes = conexion.execute(text('SELECT * FROM public.competicion WHERE id_competicion=:id'+bloqueo)
                                      .columns(fecha_inicio=Date(), fecha_fin=Date()),
                                      {'id': imp['id_competicion']}).mappings().all()
     else:
@@ -94,8 +95,8 @@ def _competicion(conexion, imp, campos):
             SELECT * FROM public.competicion
             WHERE LOWER(BTRIM(nombre))=LOWER(BTRIM(:nombre)) AND id_clase=:clase
               AND fecha_inicio=:fecha_inicio AND fecha_fin=:fecha_fin
-            ORDER BY id_competicion FOR UPDATE
-        ''').columns(fecha_inicio=Date(), fecha_fin=Date()),
+            ORDER BY id_competicion
+        '''+bloqueo).columns(fecha_inicio=Date(), fecha_fin=Date()),
             {**campos, 'clase': imp['id_clase']}).mappings().all()
     if len(existentes) > 1:
         raise ConflictoError('Hay varias competiciones con ese nombre, clase y fechas. Revisa los duplicados antes de incorporar.')
@@ -108,6 +109,8 @@ def _competicion(conexion, imp, campos):
         return co['id_competicion']
     if imp['id_competicion']:
         raise ConflictoError('La competición asociada ya no existe.')
+    if solo_validar:
+        return None
     return conexion.execute(text('''
         INSERT INTO public.competicion(nombre, fecha_inicio, fecha_fin, localidad, nivel, id_clase)
         VALUES (:nombre, :fecha_inicio, :fecha_fin, :localidad, :nivel, :clase)
@@ -158,15 +161,15 @@ def _anticipar_unidad(conexion, unidad, roles, clase, inicio, fin):
     return unidad
 
 
-def _catalogo_unidades(conexion, clase, dnis):
+def _catalogo_unidades(conexion, clase, dnis, *, bloquear=True):
     """Lee y bloquea una vez las unidades de todas las personas del lote."""
     unidades = conexion.execute(text('''
         SELECT u.id_unidad,u.fecha_inicio,u.fecha_fin FROM public.unidad_competitiva u
         WHERE u.id_clase=:clase AND EXISTS (
             SELECT 1 FROM public.forma_parte fp WHERE fp.id_unidad=u.id_unidad
             AND fp.dni_deportista IN :dnis)
-        ORDER BY u.id_unidad FOR UPDATE
-    ''').bindparams(bindparam('dnis',expanding=True)).columns(fecha_inicio=Date(),fecha_fin=Date()),
+        ORDER BY u.id_unidad
+    '''+(' FOR UPDATE' if bloquear else '')).bindparams(bindparam('dnis',expanding=True)).columns(fecha_inicio=Date(),fecha_fin=Date()),
         {'clase':clase,'dnis':sorted(dnis)}).mappings().all()
     equipos = {u['id_unidad']:{} for u in unidades}
     if equipos:
@@ -176,7 +179,7 @@ def _catalogo_unidades(conexion, clase, dnis):
     return unidades, equipos
 
 
-def _unidad(conexion, imp, campos, miembros, *, personas=None, catalogo=None):
+def _unidad(conexion, imp, campos, miembros, *, personas=None, catalogo=None, solo_validar=False):
     roles = {p['dni_deportista_confirmado']: ('Patron' if imp['numero_tripulantes'] == 1 else p['rol_propuesto'])
              for p in miembros}
     consulta = text('''SELECT dni, fecha_nacimiento FROM public.deportista
@@ -210,12 +213,15 @@ def _unidad(conexion, imp, campos, miembros, *, personas=None, catalogo=None):
         if barreras:
             raise ConflictoError('Ampliar el mismo equipo uniría etapas distintas. ' +
                 ' '.join(_detalle_unidad(conexion,u['id_unidad']) for u in barreras) + ' Revisa sus fechas manualmente.')
-        return _anticipar_unidad(conexion,futura['id_unidad'],roles,imp['id_clase'],campos['fecha_inicio'],campos['fecha_fin'])
+        return (futura['id_unidad'] if solo_validar else
+                _anticipar_unidad(conexion,futura['id_unidad'],roles,imp['id_clase'],campos['fecha_inicio'],campos['fecha_fin']))
     parciales = [u for u in iguales if u['fecha_inicio']<=campos['fecha_fin']
                  and (u['fecha_fin'] is None or u['fecha_fin']>=campos['fecha_inicio'])]
     if parciales:
         raise ConflictoError('Una etapa cerrada del mismo equipo no cubre las fechas completas de la regata. ' +
             ' '.join(_detalle_unidad(conexion,u['id_unidad']) for u in parciales) + ' Revisa sus fechas de cierre.')
+    if solo_validar:
+        return None
     unidad = conexion.execute(text('''
         INSERT INTO public.unidad_competitiva(fecha_inicio,fecha_fin,id_clase)
         VALUES (:inicio,:fin,:clase) RETURNING id_unidad
@@ -250,14 +256,11 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
         raise ConflictoError('El borrador ya está completado.')
     if imp['nivel'] not in ('Autonomico', 'Nacional', 'Internacional') or not imp['criterio_inclusion']:
         raise ValidacionError('Falta confirmar el nivel o el criterio de selección de la importación.')
-    puestos, documentos = set(), set()
+    documentos = set()
     for f in seleccionadas:
         problemas = incidencias(revision, f)
         if problemas:
             raise ValidacionError(contexto_fila(revision, f) + ': ' + ' '.join(problemas))
-        if f['posicion_general'] in puestos:
-            raise ConflictoError(contexto_fila(revision, f) + ': hay dos filas con el mismo puesto general. Revisa la clasificación antes de incorporar.')
-        puestos.add(f['posicion_general'])
         miembros = miembros_fila(revision, f)
         dnis = {p['dni_deportista_confirmado'] for p in miembros}
         if documentos.intersection(dnis):
@@ -289,7 +292,9 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
         except (ValidacionError, ConflictoError) as error:
             periodo = f"Regata: {_fecha_aviso(campos['fecha_inicio'])} a {_fecha_aviso(campos['fecha_fin'])}."
             raise type(error)(contexto_fila(revision, f) + '. ' + periodo + ' ' + str(error) + ' No se guardó ninguna parte del lote.') from None
-        previos = [p for p in anteriores if p['id_unidad']==unidad or p['posicion_general']==f['posicion_general']]
+        # Dos embarcaciones pueden compartir un puesto publicado (por ejemplo
+        # DNC). La identidad del resultado es competición + equipo, no el puesto.
+        previos = [p for p in anteriores if p['id_unidad']==unidad]
         if previos:
             igual = (len(previos) == 1 and previos[0]['id_unidad'] == unidad
                      and all(previos[0][k] == f[k] for k in ('posicion_general', 'posicion_categoria', 'puntos')))

@@ -28,6 +28,16 @@ class PruebasFormulario(unittest.TestCase):
         self.assertEqual(len(at.dataframe[0].value),1)
         self.assertEqual({x.label for x in at.selectbox},{'Filtrar listado por clase','Clase de la nueva unidad','Patrón'})
         self.m[3].assert_not_called()
+    def test_acceso_a_posibles_transiciones_sin_cargar_listado_general(self):
+        from app import posibles_transiciones
+        self.at.run()
+        self.m[2].reset_mock()
+        with patch.object(posibles_transiciones,'mostrar') as mostrar:
+            self.at.radio(key='unidades_vista').set_value('Posibles transiciones').run()
+            self.assertEqual(len(self.at.exception),0)
+            mostrar.assert_called_once()
+        self.m[2].assert_not_called()
+        self.m[3].assert_not_called()
     def test_crear_individual(self):
         at=self.at.run();self.selector('Patrón').set_value('D1')
         self.pulsar('Crear unidad')

@@ -74,7 +74,7 @@ def _mostrar_resultados(proveedor, revision, pantalla):
         st.write(f'Clase: {imp["nombre_clase"]} · Nivel: {imp.get("nivel") or "Sin confirmar"}')
         elegidas = st.multiselect('Resultados que se incorporarán', list(por_fila), default=list(por_fila),
                                   format_func=etiqueta, key=prefijo + 'filas')
-        st.caption('Se reutiliza el equipo compatible que cubra la regata. Si no existe, se crea una unidad desde el inicio de la regata y queda abierta hasta el cierre manual o por edad en Optimist. '
+        st.caption('Se reutiliza el equipo compatible que cubra la regata. Si no existe, se crea una unidad desde el inicio de la regata y queda abierta hasta el cierre manual o por edad en Optimist e ILCA 4. '
                    'Las identidades pendientes podrán completarse e incorporarse después.')
         confirmar = st.checkbox('He revisado la regata, los participantes, puestos y puntos que se incorporarán.', key=prefijo + 'confirmar')
         if st.button('Incorporar resultados seleccionados', type='primary', disabled=not elegidas or not confirmar,
@@ -315,17 +315,20 @@ def _revision_individual(proveedor,motor,lectura,revision,clubes,federaciones,da
     with st.expander('Notas y decisiones para próximas clasificaciones'):
         campos['observaciones_revision'] = st.text_area('Observaciones de la revisión', value=p['observaciones_revision'] or '', key=prefijo + 'notas', disabled=not editable)
         if accion in ('crear','vincular'):
-            st.caption('Recordar decisiones de nombres es opcional y requiere un club de la fuente identificado. Puedes vincular sin él; si quieres recordarlas, resuelve antes el club en Resolver clubes del documento.')
-            recordar=st.checkbox('Recordar este nombre como variante de la ficha confirmada',key=prefijo+'recordar_nombre_'+str(elegido)+'_'+str(campos['id_club']),disabled=not editable or campos['id_club'] is None)
+            st.caption('La decisión se recordará para este nombre y el mismo club en otros borradores y próximas clasificaciones. Puedes desmarcarla. Sin club identificado, la decisión se aplica solo a este participante.')
+            recordar=st.checkbox('Recordar este nombre como variante de la ficha confirmada',value=campos['id_club'] is not None,key=prefijo+'recordar_nombre_'+str(elegido)+'_'+str(campos['id_club']),disabled=not editable or campos['id_club'] is None)
             descartables={c['dni']:c for c in candidatos if c['dni']!=elegido}
-            clave_descartes=prefijo+'descartar_nombres'
+            clave_descartes=prefijo+'descartar_nombres_'+accion+'_'+str(campos['id_club'])
             if clave_descartes in st.session_state and any(d not in descartables for d in st.session_state[clave_descartes]):
                 st.session_state.pop(clave_descartes,None)
             descartados=st.multiselect('Fichas similares que confirmo que son otras personas',list(descartables),
+                default=list(descartables) if accion=='crear' and campos['id_club'] is not None else [],
                 format_func=lambda d:descartables[d]['nombre']+' '+descartables[d]['apellidos'],
                 key=clave_descartes,disabled=not editable or campos['id_club'] is None)
             if recordar:campos['recordar_nombre']=True
             if descartados:campos['descartar_dnis']=descartados
+            if accion=='crear' and descartados:
+                st.caption('Al confirmar el alta nueva también recordarás que es distinta de estas fichas, para no repetir su revisión con el mismo nombre y club.')
     miembros = resultados.miembros_fila(revision, fila)
     automatico = accion in ('crear', 'vincular')
     campos_regata = None
