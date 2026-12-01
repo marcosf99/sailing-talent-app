@@ -256,6 +256,9 @@ def mostrar(proveedor, motor, lectura):
         except (servicio.ValidacionError, servicio.ConflictoError) as error:
             st.error(str(error))
             return
+        except documentos.ErrorAlmacenamiento as error:
+            st.error(str(error))
+            return
         except (SQLAlchemyError, KeyError, OSError):
             st.error('No se pudo confirmar el guardado. Comprueba los borradores guardados antes de reintentar.')
             return

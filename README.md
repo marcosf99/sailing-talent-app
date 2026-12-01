@@ -265,9 +265,19 @@ Una fuente compartida por varias importaciones no se elimina si falla una de
 ellas; la copia puede reutilizarse al reintentar. Solo se sustituyen archivos
 completos, y se verifica la huella de las copias que ya existen.
 
-Este almacenamiento es para desarrollo local: el despliegue necesita un adaptador
-con almacenamiento persistente de objetos. Hasta entonces debe conservarse la
-carpeta local en el equipo desde el que se guardan los borradores.
+Para el despliegue se puede seleccionar `DOCUMENT_STORAGE=supabase`: los PDF se
+guardan en un depósito privado y la base conserva referencias
+`supabase-storage://clasificaciones/<sha256>.pdf`. Configurar `SUPABASE_URL`,
+`SUPABASE_STORAGE_BUCKET` y `SUPABASE_STORAGE_KEY` únicamente en el entorno del
+servidor. Se comprueba que el depósito sea privado y no se sobrescriben objetos.
+Un fallo de Storage no crea el borrador ni recurre al disco local.
+
+La activación, el ejemplo de secretos y el traslado recuperable de documentos
+anteriores están descritos en [docs/almacenamiento_pdf.md](docs/almacenamiento_pdf.md).
+El comando `python -m tools.migrar_documentos --db-provider supabase` comprueba
+las copias sin cambios; `--aplicar` las sube y actualiza referencias conservando
+los originales. No es necesaria una migración de tablas. Sin la nueva variable
+se mantiene el guardado local de desarrollo.
 
 Las pruebas generan PDF ficticios en memoria y simulan las escrituras de la
 interfaz; no incluyen clasificaciones reales ni sus datos personales en Git.

@@ -94,6 +94,23 @@ class VistaPrevia(unittest.TestCase):
         self.at.run()
         self.mocks[2].assert_called_once()
 
+    def test_sailti_con_bow_precarga_nombres_por_defecto(self):
+        posiciones=[20,55,120,155,360,420,480,555]
+        cab=list(zip(posiciones,['Pos','Sail #','Bow','Crew / Club','Cat','1','TOTAL','NET']))
+        archivo=BytesIO(crear_pdf([[['1','ESP 123','','LAGO, Ana / CN Norte / Marca','u19','3','12','8']]],
+            encabezados=cab,posiciones=posiciones))
+        archivo.name='clasificacion_sailti.pdf'
+        self.mocks[0].return_value=archivo
+        self.analizar();self.configurar()
+        self.assertEqual(self.at.selectbox(key='importacion_nombres_1').value,'automatico')
+        self.revisar()
+        self.at.button(key='importacion_guardar').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        filas=self.mocks[2].call_args.args[3]
+        self.assertEqual(filas[0]['participantes'][0]['nombre_propuesto'],'Ana')
+        self.assertEqual(filas[0]['participantes'][0]['apellidos_propuestos'],'LAGO')
+        self.assertEqual(filas[0]['participantes'][0]['club_original'],'CN Norte')
+
     def test_error_de_guardado_conserva_vista_sin_exponer_credenciales(self):
         self.analizar();self.configurar();self.revisar()
         self.mocks[2].side_effect = OSError('CONTRASEÑA_PRIVADA')
