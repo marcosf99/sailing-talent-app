@@ -118,6 +118,15 @@ def iniciar_sesion():
     if '_acceso' in st.session_state:
         cerrar_sesion()
         st.rerun()
+    # Actualizar las rutas también sin sesión: st.stop por sí solo conserva
+    # en el navegador el menú registrado durante el último acceso válido.
+    st.navigation([
+        st.Page(pantalla_acceso, title='Iniciar sesión', default=True),
+    ], position='hidden').run()
+    st.stop()
+
+
+def pantalla_acceso():
     st.title('Sailing Talent')
     st.subheader('Iniciar sesión')
     cuentas = usuarios()
