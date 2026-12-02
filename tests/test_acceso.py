@@ -123,12 +123,36 @@ class TestAcceso(unittest.TestCase):
              patch.object(st, 'navigation', wraps=st.navigation) as nav:
             self.at.run()
             motor.assert_not_called()
-            nav.assert_not_called()
+            self.assertEqual(nav.call_args.kwargs['position'], 'hidden')
+            self.assertEqual(len(nav.call_args.args[0]), 1)
+            self.assertEqual(nav.call_args.args[0][0].title, 'Iniciar sesión')
             self.entrar()
             self.assertEqual(len(self.at.exception), 0)
             cierres.assert_not_called()
             self.assertEqual(list(nav.call_args.args[0]), [''])
             self.assertEqual(len(nav.call_args.args[0]['']), 2)
+
+    def test_logout_editor_reemplaza_menu_por_login_sin_consultas(self):
+        self.at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app/main.py'), default_timeout=20)
+        self.at.secrets['acceso'] = {'usuarios': CUENTAS}
+        with patch.object(datos, 'crear_motor_lectura', return_value='motor'), \
+             patch.object(datos, 'cargar_clubes', return_value=[]) as clubes, \
+             patch.object(datos, 'cargar_clases', return_value=[]), \
+             patch.object(datos, 'buscar', return_value=[]), \
+             patch.object(edad_clases, 'pendientes_por_edad', return_value=[]), \
+             patch.object(st, 'navigation', wraps=st.navigation) as nav:
+            self.at.run()
+            self.entrar('editor')
+            self.assertEqual(nav.call_args.kwargs['position'], 'top')
+            self.assertIn('Clasificaciones', nav.call_args.args[0])
+            clubes.reset_mock()
+            self.at.button(key='cerrar_sesion').click().run()
+            self.assertEqual(len(self.at.exception), 0)
+            self.assertEqual(nav.call_args.kwargs['position'], 'hidden')
+            self.assertEqual(len(nav.call_args.args[0]), 1)
+            self.assertEqual(nav.call_args.args[0][0].title, 'Iniciar sesión')
+            self.assertEqual(len(self.at.text_input), 2)
+            clubes.assert_not_called()
 
 
 if __name__ == '__main__':
