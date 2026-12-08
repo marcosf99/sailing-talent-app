@@ -70,6 +70,41 @@ def documento_provisional_lote(ocupados):
     raise ConflictoError('No se pudo asignar un identificador provisional único. Reintenta el alta.')
 
 
+def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Todas las fichas'):
+    """Aplicar los filtros antes del límite para no ocultar fichas pendientes."""
+    opciones = {'Todas las fichas', 'Cualquier dato pendiente', 'Sin fecha de nacimiento', 'Sin DNI', 'Ambos datos'}
+    if dato not in opciones:
+        raise ValidacionError('Selecciona un filtro de datos pendientes válido.')
+    provisional = "(UPPER(d.dni) LIKE 'TEMP-%' OR UPPER(d.dni) LIKE 'TEST-%' OR UPPER(d.dni) LIKE 'STDEMO%' OR UPPER(d.dni) LIKE 'PRUEBA%')"
+    nombre = texto.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_')
+    condiciones = ["(LOWER(d.nombre || ' ' || d.apellidos) LIKE LOWER(:texto) ESCAPE '!' OR LOWER(COALESCE(c.nombre,'')) LIKE LOWER(:texto) ESCAPE '!')"]
+    parametros = {'texto': '%' + nombre + '%'}
+    for valor, columna, clave in ((federacion, 'c.id_federacion', 'federacion'), (club, 'd.id_club', 'club')):
+        if valor is not None:
+            if type(valor) is not int or valor == 0 or valor < -1:
+                raise ValidacionError('Selecciona una federación o un club válido.')
+            condiciones.append(columna + ' IS NULL' if valor == -1 else columna + ' = :' + clave)
+            if valor != -1:
+                parametros[clave] = valor
+    if dato == 'Cualquier dato pendiente':
+        condiciones.append(f'({provisional} OR d.fecha_nacimiento IS NULL)')
+    if dato in ('Sin fecha de nacimiento', 'Ambos datos'):
+        condiciones.append('d.fecha_nacimiento IS NULL')
+    if dato in ('Sin DNI', 'Ambos datos'):
+        condiciones.append(provisional)
+    with engine.connect() as c:
+        return [dict(f) for f in c.execute(text(f'''
+            SELECT d.dni, d.nombre, d.apellidos, d.fecha_nacimiento, d.sexo,
+                   d.id_club, c.nombre AS club, c.id_federacion, f.nombre AS federacion,
+                   {provisional} AS sin_dni, (d.fecha_nacimiento IS NULL) AS sin_nacimiento
+            FROM public.deportista d
+            LEFT JOIN public.club c ON c.id_club=d.id_club
+            LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+            WHERE {' AND '.join(condiciones)}
+            ORDER BY d.apellidos, d.nombre, d.dni LIMIT 501
+        '''), parametros).mappings()]
+
+
 def datos_pendientes(engine):
     """Fichas con documento provisional o sin nacimiento, sin cargar historias."""
     with engine.connect() as c:

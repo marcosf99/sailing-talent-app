@@ -18,7 +18,7 @@ class DuplicadosInterfaz(unittest.TestCase):
                   patch.object(s,'unir_en_proveedor',return_value={'dni':self.helper.destino})):
             self.mocks.append(p.start());self.addCleanup(p.stop)
         self.at=AppTest.from_string('''from app import duplicados
-from app.calidad_fichas import mensaje_guardado
+from app.gestion_deportistas import mensaje_guardado
 def lectura(clave,funcion,*args):return funcion(*args)
 mensaje_guardado()
 duplicados.mostrar('supabase','motor',lectura)

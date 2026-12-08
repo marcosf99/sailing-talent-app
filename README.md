@@ -728,11 +728,15 @@ En la ficha individual, el resumen separa año natural, clase y nivel, y los
 resultados muestran la edad al competir. No se suman puntos de regatas distintas
 ni se inventan edades cuando falta el nacimiento.
 
-La pantalla **Calidad de fichas** prioriza los nacimientos pendientes, agrupados
-por federación y club. El botón **Editar ficha**, tanto allí como en la consulta
-individual, abre directamente al deportista en el único formulario de
-**Gestión de deportistas → Editar ficha**, sin repetir la búsqueda ni depender
-del límite del listado. No hay un segundo formulario específico de nacimiento.
+**Gestión de deportistas → Editar ficha** integra la búsqueda general y los
+filtros por federación, club y datos pendientes: nacimiento, DNI o ambos.
+El listado y su resumen por club permiten organizar los datos por completar;
+los totales corresponden a las fichas del listado filtrado. Los filtros se
+aplican antes del límite de 500 fichas y se conservan al guardar. La revisión
+de duplicados está en esta misma pantalla. Ya no hay una ventana independiente
+de Calidad de fichas. El acceso desde la consulta individual sigue abriendo
+directamente el mismo formulario, sin depender del límite del listado.
+No hay un segundo formulario específico de nacimiento.
 La fecha desconocida permanece vacía: no se infiere del nombre, categoría o
 resultado. El guardado comprueba que la ficha no haya cambiado y conserva su
 historial. El DNI provisional no impide completar el nacimiento.
@@ -751,7 +755,7 @@ duplicados, fecha histórica, guardado explícito y conflictos de edición.
 
 ### Revisión y unión de fichas duplicadas
 
-En **Calidad de fichas → Revisar posibles fichas duplicadas**, activa la búsqueda
+En **Gestión de deportistas → Revisar posibles fichas duplicadas**, activa la búsqueda
 para obtener propuestas por nombre y primer apellido. Los nombres propios
 claramente distintos no generan coincidencias solo por compartir apellidos.
 También puedes elegir dos fichas manualmente. La propuesta no confirma una
@@ -862,7 +866,7 @@ embarcación cada vez. Desde ahí se identifican clubes, se revisan identidades 
 se completan miembros. Las equivalencias de club se aplican a las apariciones del
 mismo texto y pueden recordarse para próximas cargas. Tras resolverlos, se vuelve
 al resumen para guardar los resultados preparados. DNI y nacimiento desconocidos
-siguen pendientes en Calidad de fichas, sin inventar valores.
+siguen pendientes en los filtros de Gestión de deportistas, sin inventar valores.
 
 En la revisión guiada se recuerdan los nombres de las fichas confirmadas cuando
 se conoce el club de la fuente. En la revisión individual esta opción viene

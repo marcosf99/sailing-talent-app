@@ -2,14 +2,22 @@
 from datetime import date
 
 import streamlit as st
+import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import datos
 from services import deportistas
+from app import datos_pendientes, duplicados
 
 
 ERRORES_CONEXION = (SQLAlchemyError, KeyError, OSError)
+
+
+def mensaje_guardado():
+    mensaje = st.session_state.pop('calidad_guardado', None)
+    if mensaje:
+        st.success(mensaje)
 
 
 def acceso_edicion(proveedor,dni,pagina,*,etiqueta='Editar ficha',clave='abrir_ficha'):
@@ -28,6 +36,71 @@ def cargar_original(motor, dni):
         return dict(fila) if fila else None
 
 
+def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
+    """Un listado para localizar cualquier ficha o priorizar datos pendientes."""
+    guardados = st.session_state.get('gestion_filtros_' + proveedor, {})
+    opciones_fed = {f['id_federacion']: f['nombre'] for f in federaciones}
+    opciones_fed[-1] = 'Sin federación'
+    a, b = st.columns(2)
+    kfed = 'gestion_filtro_fed_' + proveedor
+    fed = a.selectbox('Federación para buscar', [None] + list(opciones_fed),
+        index=([None] + list(opciones_fed)).index(guardados.get('fed')) if guardados.get('fed') in opciones_fed else 0,
+        format_func=lambda f: 'Todas las federaciones' if f is None else opciones_fed[f], key=kfed)
+    opciones_club = {c['id_club']: c['nombre'] for c in clubes if fed is None or c['id_federacion'] == fed}
+    if fed in (None, -1):
+        opciones_club[-1] = 'Sin club'
+    kclub = 'gestion_filtro_club_' + proveedor
+    if st.session_state.get(kclub) not in opciones_club:
+        st.session_state.pop(kclub, None)
+    club = b.selectbox('Club para buscar', [None] + list(opciones_club),
+        index=([None] + list(opciones_club)).index(guardados.get('club')) if guardados.get('club') in opciones_club else 0,
+        format_func=lambda c: 'Todos los clubes' if c is None else opciones_club[c], key=kclub)
+    opciones = ['Todas las fichas', 'Sin fecha de nacimiento', 'Sin DNI', 'Ambos datos', 'Cualquier dato pendiente']
+    dato = st.selectbox('Datos de la ficha', opciones,
+        index=opciones.index(guardados.get('dato', 'Todas las fichas')), key='gestion_filtro_dato_' + proveedor)
+    st.caption('Prioriza «Sin fecha de nacimiento» para completar los datos necesarios para estudiar la evolución por edad.')
+    with st.form('gestion_busqueda'):
+        busqueda = st.text_input('Buscar ficha por nombre o club', value=guardados.get('texto', ''), key='gestion_texto')
+        enviado = st.form_submit_button('Buscar ficha')
+    if enviado:
+        st.session_state['gestion_busqueda_aplicada'] = busqueda.strip()
+        st.session_state.pop('gestion_documento', None)
+        st.session_state.pop('gestion_original', None)
+    texto = st.session_state.get('gestion_busqueda_aplicada', guardados.get('texto', ''))
+    st.session_state['gestion_filtros_' + proveedor] = dict(fed=fed, club=club, dato=dato, texto=texto)
+    if fed is None and club is None and dato == 'Todas las fichas':
+        personas = lectura((proveedor, 'buscar', (texto, None)), datos.buscar, motor, texto, None)
+    else:
+        personas = lectura((proveedor, 'gestion_fichas', texto, fed, club, dato),
+            deportistas.buscar_para_gestion, motor, texto, fed, club, dato)
+    if len(personas) > 500:
+        st.warning('Se muestran las primeras 500 fichas que cumplen los filtros. Precisa la búsqueda.')
+        personas = personas[:500]
+    if not personas:
+        st.info('No se han encontrado fichas. Cambia la búsqueda o añade un deportista.')
+        return []
+    catalogo = {c['id_club']: c for c in clubes}
+    nombres_fed = {f['id_federacion']: f['nombre'] for f in federaciones}
+    filas = []
+    for p in personas:
+        c = catalogo.get(p['id_club'], {})
+        f = c.get('id_federacion')
+        filas.append({**p, 'id_federacion': f, 'federacion': nombres_fed.get(f),
+            'sin_dni': p['dni'].upper().startswith(('TEMP-', 'TEST-', 'STDEMO', 'PRUEBA')),
+            'sin_nacimiento': p.get('fecha_nacimiento') is None})
+    a, b = st.columns(2)
+    a.metric('Fechas de nacimiento pendientes', sum(p['sin_nacimiento'] for p in filas))
+    b.metric('Documentos pendientes', sum(p['sin_dni'] for p in filas))
+    st.caption(f'{len(filas)} fichas en el listado. Los totales corresponden a los filtros actuales.')
+    with st.expander('Ver listado y resumen por federación y club'):
+        st.dataframe(pd.DataFrame([{'Regatista': p['nombre'] + ' ' + p['apellidos'],
+            'Club': p.get('club') or 'Sin club', 'Identificador': p['dni'],
+            'Nacimiento pendiente': 'Sí' if p['sin_nacimiento'] else 'No',
+            'DNI pendiente': 'Sí' if p['sin_dni'] else 'No'} for p in filas]), hide_index=True, width='stretch')
+        st.dataframe(pd.DataFrame(datos_pendientes.agrupar(filas)), hide_index=True, width='stretch')
+    return filas
+
+
 def mostrar(proveedor, motor, lectura):
     st.title("Gestión de deportistas")
     st.write("Añade regatistas o actualiza sus datos personales y su club.")
@@ -43,11 +116,13 @@ def mostrar(proveedor, motor, lectura):
     mensaje = st.session_state.pop("gestion_guardado", None)
     if mensaje:
         st.success(mensaje)
+    mensaje_guardado()
+    duplicados.mostrar(proveedor, motor, lectura)
     clubes = lectura((proveedor, "clubes"), datos.cargar_clubes, motor)
     federaciones = lectura((proveedor, "federaciones"), datos.cargar_federaciones, motor)
     nombres_federacion = {f["id_federacion"]: f["nombre"] for f in federaciones}
     nombres_club = {c["id_club"]: f'{c["nombre"]} · {c["federacion"]}' for c in clubes}
-    modo = st.radio("Operación", ["Añadir deportista", "Editar ficha"], horizontal=True, key="gestion_modo")
+    modo = st.radio("Operación", ["Añadir deportista", "Editar ficha"], index=1, horizontal=True, key="gestion_modo")
     original = None
     if modo == "Editar ficha":
         directo=st.session_state.get('gestion_acceso_directo')
@@ -62,21 +137,9 @@ def mostrar(proveedor, motor, lectura):
                 st.session_state.pop('gestion_original',None)
                 st.rerun()
         else:
-            with st.form("gestion_busqueda"):
-                busqueda = st.text_input("Buscar ficha por nombre o club", key="gestion_texto")
-                enviado = st.form_submit_button("Buscar ficha")
-            if enviado:
-                st.session_state["gestion_busqueda_aplicada"] = busqueda.strip()
-                st.session_state.pop("gestion_documento", None)
-                st.session_state.pop("gestion_original", None)
-            texto = st.session_state.get("gestion_busqueda_aplicada", "")
-            personas = lectura((proveedor, "buscar", (texto, None)), datos.buscar, motor, texto, None)
+            personas = buscar_fichas(proveedor, motor, lectura, clubes, federaciones)
             if not personas:
-                st.info("No se han encontrado fichas. Cambia la búsqueda o añade un deportista.")
                 return
-            if len(personas) > 500:
-                st.warning("Se muestran las primeras 500 fichas. Precisa la búsqueda.")
-                personas = personas[:500]
             mapa = {p["dni"]: p for p in personas}
             if st.session_state.get("gestion_documento") not in mapa:
                 st.session_state.pop("gestion_documento", None)

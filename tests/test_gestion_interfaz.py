@@ -22,6 +22,7 @@ class TestFormularios(unittest.TestCase):
         self.m=[p.start() for p in pp]
         self.addCleanup(lambda:[p.stop() for p in reversed(pp)])
         self.at=AppTest.from_string(SCRIPT,default_timeout=10)
+        self.at.session_state['gestion_modo']='Añadir deportista'
     def campo(self,label):return next(x for x in self.at.text_input if x.label==label)
     def guardar(self):next(x for x in self.at.button if x.label in ('Crear deportista','Guardar cambios')).click().run()
     def test_nunca_guarda_al_abrir(self):
@@ -188,5 +189,46 @@ st.navigation([st.Page(consulta,title='Consulta',default=True),pagina]).run()
         self.guardar()
         self.assertEqual(self.m[3].call_args.args[1]['id_club'],2)
         self.assertEqual(len(at.exception),0)
+
+    def test_busqueda_unificada_prioriza_nacimiento_y_conserva_filtros_al_guardar(self):
+        pendiente = {**ORIGINAL, 'fecha_nacimiento': None, 'club': 'Portosín'}
+        self.m[2].return_value = {k: pendiente[k] for k in ORIGINAL}
+        with patch.object(s, 'buscar_para_gestion', return_value=[pendiente]) as buscar:
+            self.at.run()
+            self.at.radio(key='gestion_modo').set_value('Editar ficha').run()
+            self.at.selectbox(key='gestion_filtro_dato_supabase').set_value('Sin fecha de nacimiento').run()
+            self.at.selectbox(key='gestion_filtro_fed_supabase').set_value(1).run()
+            self.at.selectbox(key='gestion_filtro_club_supabase').set_value(1).run()
+            self.assertEqual(len(self.at.exception), 0)
+            self.assertEqual(self.at.metric[0].value, '1')
+            self.assertEqual(len(self.at.date_input), 1)
+            buscar.assert_called_with('motor', '', 1, 1, 'Sin fecha de nacimiento')
+            self.m[3].assert_not_called()
+            self.at.date_input[0].set_value(date(2012, 1, 4))
+            self.guardar()
+            self.assertEqual(len(self.at.exception), 0)
+            self.assertEqual(self.at.selectbox(key='gestion_filtro_dato_supabase').value, 'Sin fecha de nacimiento')
+            self.assertEqual(self.at.selectbox(key='gestion_filtro_club_supabase').value, 1)
+            self.assertEqual(self.m[3].call_args.args[1]['fecha_nacimiento'], date(2012, 1, 4))
+
+    def test_federacion_restringe_clubes_y_resultados_vacios_no_abren_editor(self):
+        with patch.object(s, 'buscar_para_gestion', return_value=[]):
+            self.at.run()
+            self.at.radio(key='gestion_modo').set_value('Editar ficha').run()
+            self.at.selectbox(key='gestion_filtro_fed_supabase').set_value(2).run()
+            self.assertEqual(len(self.at.exception), 0)
+            opciones = self.at.selectbox(key='gestion_filtro_club_supabase').options
+            self.assertIn('Palma', opciones)
+            self.assertNotIn('Portosín', opciones)
+            self.assertEqual(len(self.at.date_input), 0)
+            self.m[3].assert_not_called()
+
+    def test_busqueda_y_duplicados_disponibles_en_misma_pantalla(self):
+        self.at.session_state['gestion_modo'] = 'Editar ficha'
+        self.at.run()
+        self.assertEqual(len(self.at.exception), 0)
+        self.assertIn('Revisar posibles fichas duplicadas', [e.label for e in self.at.expander])
+        self.assertEqual(self.at.selectbox(key='gestion_filtro_dato_supabase').value, 'Todas las fichas')
+
 
 if __name__=='__main__':unittest.main(verbosity=2)
