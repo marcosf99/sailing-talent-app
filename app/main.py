@@ -21,7 +21,7 @@ from app import acceso
 from app import datos, candidatos, gestion_deportistas, antropometria, unidades_competitivas, informes, importaciones, revision_participantes
 from services import edad_clases
 from app import consulta_informes, transiciones, evolucion as graficos_evolucion
-from app import calidad_fichas, exploracion_regatistas
+from app import exploracion_regatistas
 
 
 st.set_page_config(page_title="Sailing Talent", page_icon="⛵", layout="wide")
@@ -377,14 +377,6 @@ def pagina_revision():
         st.error("No se pudo abrir la revisión de participantes. Comprueba la conexión y actualiza los datos.")
 
 
-def pagina_calidad():
-    acceso.exigir_edicion()
-    try:
-        calidad_fichas.mostrar(PROVEEDOR,motor(PROVEEDOR),lectura,pagina_edicion=PAGINA_GESTION)
-    except (SQLAlchemyError,KeyError,ValueError,OSError):
-        st.error('No se pudo consultar la calidad de las fichas. Revisa la conexión y pulsa Actualizar datos.')
-
-
 PERSONA = acceso.iniciar_sesion()
 PROVEEDOR, FECHA = configuracion()
 if acceso.puede_editar():
@@ -397,7 +389,6 @@ PAGINAS = {
     ],
     "Gestión deportiva": [
     PAGINA_GESTION,
-    st.Page(pagina_calidad, title="Calidad de fichas", url_path="calidad-fichas"),
     st.Page(pagina_antropometria, title="Registros antropométricos", url_path="registros-antropometricos"),
     st.Page(pagina_unidades, title="Unidades competitivas", url_path="unidades-competitivas"),
     st.Page(pagina_informes, title="Informes técnicos", url_path="informes-tecnicos"),

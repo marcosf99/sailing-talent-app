@@ -1,5 +1,6 @@
 """Datos incompletos sin confundir documentos provisionales con DNIs conocidos."""
 import unittest
+from datetime import date
 from unittest.mock import patch
 from sqlalchemy import text
 from streamlit.testing.v1 import AppTest
@@ -27,6 +28,26 @@ class DatosPendientes(unittest.TestCase):
         self.assertEqual((por_id['12345678Z']['sin_dni'],por_id['12345678Z']['sin_nacimiento']),(False,True))
         self.assertEqual((por_id['TEST-ABC']['sin_dni'],por_id['TEST-ABC']['sin_nacimiento']),(True,False))
         self.assertEqual(por_id['TEMP-ABC']['nombre'],'Ana')
+
+    def test_gestion_busca_todas_y_combina_filtros_sin_excluir_completas(self):
+        buscar = lambda **f: deportistas.buscar_para_gestion(self.db.engine, **f)
+        self.assertEqual(len(buscar()), 5)
+        self.assertEqual({f['dni'] for f in buscar(dato='Sin fecha de nacimiento')}, {'TEMP-ABC', '12345678Z', 'STDEMO1'})
+        self.assertEqual({f['dni'] for f in buscar(federacion=2, club=2, dato='Sin DNI')}, {'TEST-ABC'})
+        self.assertEqual({f['dni'] for f in buscar(club=-1)}, {'STDEMO1'})
+        self.assertEqual(len(buscar(federacion=-1)), 1)
+        self.assertEqual(len(buscar(dato='Cualquier dato pendiente')), 4)
+        self.assertEqual(len(buscar(dato='Ambos datos')), 2)
+        self.assertEqual(len(buscar(texto='Mario')), 1)
+        self.assertEqual(buscar(texto='%'), [])
+        self.assertEqual(buscar(texto="' OR 1=1 --"), [])
+
+    def test_gestion_filtra_antes_del_limite(self):
+        with self.db.engine.begin() as c:
+            c.execute(text('INSERT INTO deportista(dni,nombre,apellidos,fecha_nacimiento,id_club) VALUES (:dni,:nombre,:apellidos,:fecha,1)'),
+                [dict(dni=f'X{i}', nombre='Ficha', apellidos=f'A{i:04}', fecha=date(2010,1,1)) for i in range(510)])
+        filas = deportistas.buscar_para_gestion(self.db.engine, dato='Sin fecha de nacimiento')
+        self.assertEqual(len(filas), 3)
 
     def test_filtros_grupos_y_fichas_sin_club_sin_duplicados(self):
         self.assertEqual(len(vista.filtrar(self.filas,federacion=1,club=1)),2)
