@@ -43,8 +43,16 @@ def validar(campos):
             rango = "entre 0 y 100" if campo == "porcentaje_graso" else "mayor que 0 y hasta 999,99"
             raise ValidacionError(f"El valor de {ETIQUETAS[campo]} debe ser {rango}, con hasta dos decimales.") from None
         datos[campo] = redondeado
-    if all(datos[campo] is None for campo in MEDIDAS):
-        raise ValidacionError("Introduce al menos una medida. Deja vacíos los valores que no conozcas.")
+    talla = campos.get('talla_camiseta')
+    if talla is not None:
+        if not isinstance(talla, str) or len(talla.strip()) > 20 or any(ord(c) < 32 for c in talla):
+            raise ValidacionError('La talla de camiseta debe ser un texto de hasta 20 caracteres.')
+        talla = talla.strip().upper() or None
+        if talla and len(talla) > 20:
+            raise ValidacionError('La talla de camiseta admite hasta 20 caracteres.')
+    datos['talla_camiseta'] = talla
+    if all(datos[campo] is None for campo in MEDIDAS) and talla is None:
+        raise ValidacionError("Introduce al menos una medida o la talla de camiseta. Deja vacíos los valores que no conozcas.")
     return datos
 
 
@@ -64,7 +72,7 @@ def crear_registro(engine, campos):
             if nacimiento is not None and datos["fecha"] < nacimiento:
                 raise ValidacionError("La medición no puede ser anterior al nacimiento del deportista.")
             condiciones = " AND ".join(
-                f"{campo} IS NOT DISTINCT FROM :{campo}" for campo in MEDIDAS
+                f"{campo} IS NOT DISTINCT FROM :{campo}" for campo in (*MEDIDAS, 'talla_camiseta')
             )
             duplicado = conexion.execute(text("""
                 SELECT id_registro FROM public.registro_antropometrico
@@ -74,8 +82,8 @@ def crear_registro(engine, campos):
                 raise ConflictoError("Ya existe una medición con la misma fecha y los mismos valores. No se ha duplicado.")
             identificador = conexion.execute(text("""
                 INSERT INTO public.registro_antropometrico
-                    (fecha, altura, peso, envergadura, porcentaje_graso, dni_deportista)
-                VALUES (:fecha, :altura, :peso, :envergadura, :porcentaje_graso, :dni_deportista)
+                    (fecha, altura, peso, envergadura, porcentaje_graso, talla_camiseta, dni_deportista)
+                VALUES (:fecha, :altura, :peso, :envergadura, :porcentaje_graso, :talla_camiseta, :dni_deportista)
                 RETURNING id_registro
             """), datos).scalar_one()
     except IntegrityError:

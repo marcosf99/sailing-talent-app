@@ -49,10 +49,12 @@ def mostrar(proveedor, motor, lectura):
     with st.expander(f"Historial registrado ({len(historial)} mediciones)", expanded=True):
         if historial:
             columnas = {"fecha": "Fecha", "altura": "Altura (cm)", "peso": "Peso (kg)",
-                        "envergadura": "Envergadura (cm)", "porcentaje_graso": "Grasa corporal (%)"}
+                        "envergadura": "Envergadura (cm)", "porcentaje_graso": "Grasa corporal (%)",
+                        "talla_camiseta": "Talla de camiseta"}
             marco = pd.DataFrame(historial).reindex(columns=list(columnas)).rename(columns=columnas)
             for col in list(columnas.values())[1:]:
-                marco[col] = pd.to_numeric(marco[col], errors="coerce")
+                if col != 'Talla de camiseta':
+                    marco[col] = pd.to_numeric(marco[col], errors="coerce")
             st.dataframe(marco, hide_index=True, width="stretch")
         else:
             st.info("Este deportista todavía no tiene mediciones registradas.")
@@ -63,19 +65,22 @@ def mostrar(proveedor, motor, lectura):
         fecha = st.date_input("Fecha de medición", value=date.today(),
                               min_value=min(date(1900, 1, 1), nacimiento) if nacimiento else date(1900, 1, 1),
                               max_value=date.today(), format="DD/MM/YYYY")
-        st.caption("Introduce al menos una medida. Los campos vacíos se guardan como datos no registrados.")
+        st.caption("Introduce al menos una medida o la talla de camiseta. Los campos vacíos se guardan como datos no registrados.")
         a, b = st.columns(2)
         altura = a.number_input("Altura (cm)", value=None, min_value=0.01, max_value=999.99, step=0.01, format="%.2f", placeholder="Sin registrar")
         peso = b.number_input("Peso (kg)", value=None, min_value=0.01, max_value=999.99, step=0.01, format="%.2f", placeholder="Sin registrar")
         a, b = st.columns(2)
         envergadura = a.number_input("Envergadura (cm)", value=None, min_value=0.01, max_value=999.99, step=0.01, format="%.2f", placeholder="Sin registrar")
         grasa = b.number_input("Grasa corporal (%)", value=None, min_value=0.0, max_value=100.0, step=0.01, format="%.2f", placeholder="Sin registrar")
+        talla = st.text_input('Talla de camiseta (opcional)', max_chars=20,
+            placeholder='Ej.: S, M, L, XL o 12 años',
+            help='Se guarda junto a la fecha del registro para conservar el historial de tallas.')
         st.caption("Puede haber mediciones distintas el mismo día. La ficha utiliza la última registrada cuando coinciden las fechas.")
         guardar = st.form_submit_button("Guardar medición", type="primary")
     if not guardar:
         return
     campos = dict(dni_deportista=dni, fecha=fecha, altura=altura, peso=peso,
-                  envergadura=envergadura, porcentaje_graso=grasa)
+                  envergadura=envergadura, porcentaje_graso=grasa, talla_camiseta=talla)
     try:
         with st.spinner("Guardando medición…"):
             antropometria.guardar_en_proveedor(proveedor, campos)

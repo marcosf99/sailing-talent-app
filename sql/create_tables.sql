@@ -93,6 +93,8 @@ CREATE TABLE registro_antropometrico (
     peso NUMERIC(5,2),
     envergadura NUMERIC(5,2),
     porcentaje_graso NUMERIC(5,2),
+    talla_camiseta VARCHAR(20)
+        CONSTRAINT chk_talla_camiseta CHECK (talla_camiseta IS NULL OR length(trim(talla_camiseta)) > 0),
     dni_deportista VARCHAR(20) NOT NULL,
 
     CONSTRAINT pk_registro_antropometrico

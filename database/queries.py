@@ -176,7 +176,7 @@ def consultar_historial_antropometrico(engine: Engine, dni: str):
     """6. Todas las mediciones, en orden cronológico para representar evolución."""
     return _leer(engine, """
         SELECT id_registro, dni_deportista, fecha, altura, peso,
-               envergadura, porcentaje_graso
+               envergadura, porcentaje_graso, talla_camiseta
         FROM public.registro_antropometrico
         WHERE dni_deportista = :dni
         ORDER BY fecha, id_registro

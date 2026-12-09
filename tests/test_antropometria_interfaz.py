@@ -49,6 +49,20 @@ class PruebasFormulario(unittest.TestCase):
         at=self.at.run();self.guardar()
         self.assertEqual(len(at.exception),0)
         self.assertIn('al menos una medida',at.error[0].value)
+
+    def test_guarda_talla_sin_otras_medidas_y_limpia_formulario(self):
+        at = self.at.run()
+        next(x for x in at.text_input if x.label == 'Talla de camiseta (opcional)').set_value('M')
+        self.guardar()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(self.m[2].call_args.args[1]['talla_camiseta'], 'M')
+        self.assertEqual(next(x for x in at.text_input if x.label == 'Talla de camiseta (opcional)').value, '')
+
+    def test_historial_conserva_talla_como_texto(self):
+        self.m[1].return_value = [{**HISTORIAL[0], 'talla_camiseta': '12 AÑOS'}]
+        at = self.at.run()
+        self.assertEqual(len(at.exception), 0)
+        self.assertEqual(at.dataframe[0].value.iloc[0]['Talla de camiseta'], '12 AÑOS')
     def test_duplicado_conserva_borrador(self):
         at=self.at.run();self.medida('Peso (kg)').set_value(39)
         self.m[2].side_effect=servicio.ConflictoError('Ya existe una medición idéntica.')

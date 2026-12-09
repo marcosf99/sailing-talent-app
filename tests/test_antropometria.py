@@ -22,7 +22,7 @@ class PruebasAntropometria(unittest.TestCase):
             c.exec_driver_sql('''CREATE TABLE registro_antropometrico(
                 id_registro INTEGER PRIMARY KEY, fecha DATE NOT NULL,
                 altura NUMERIC(5,2), peso NUMERIC(5,2), envergadura NUMERIC(5,2),
-                porcentaje_graso NUMERIC(5,2), dni_deportista TEXT REFERENCES deportista(dni))''')
+                porcentaje_graso NUMERIC(5,2), talla_camiseta VARCHAR(20), dni_deportista TEXT REFERENCES deportista(dni))''')
         self.campos = dict(dni_deportista='DEMO001', fecha=date(2026, 10, 15),
                            altura=148, peso=39, envergadura=151, porcentaje_graso=18)
         self.addCleanup(self.engine.dispose)
@@ -76,6 +76,26 @@ class PruebasAntropometria(unittest.TestCase):
         identificador = s.crear_registro(self.engine, self.campos)
         self.assertEqual(self.filas()[0]['id_registro'], identificador)
         self.assertEqual(self.filas()[0]['altura'], 148)
+
+    def test_talla_opcional_y_guardado_sin_medidas_numericas(self):
+        s.crear_registro(self.engine, {**self.campos, 'talla_camiseta': ' m '})
+        self.assertEqual(self.filas()[0]['talla_camiseta'], 'M')
+        s.crear_registro(self.engine, dict(dni_deportista='DEMO002', fecha=date.today(), talla_camiseta='12 años'))
+        self.assertEqual(self.filas()[1]['talla_camiseta'], '12 AÑOS')
+        self.assertIsNone(self.filas()[1]['altura'])
+
+    def test_talla_participa_en_duplicados_y_no_sustituye_historial(self):
+        s.crear_registro(self.engine, {**self.campos, 'talla_camiseta': 'M'})
+        with self.assertRaises(s.ConflictoError):
+            s.crear_registro(self.engine, {**self.campos, 'talla_camiseta': ' m '})
+        s.crear_registro(self.engine, {**self.campos, 'talla_camiseta': 'L'})
+        self.assertEqual([f['talla_camiseta'] for f in self.filas()], ['M', 'L'])
+
+    def test_validacion_talla(self):
+        for talla in (True, 12, 'X'*21, 'M\nL'):
+            with self.subTest(talla=talla), self.assertRaises(s.ValidacionError):
+                s.validar({**self.campos, 'talla_camiseta': talla})
+        self.assertIsNone(s.validar({**self.campos, 'talla_camiseta': '  '})['talla_camiseta'])
 
     def test_medicion_parcial(self):
         s.crear_registro(self.engine, {**self.campos, 'peso':None, 'envergadura':None, 'porcentaje_graso':None})

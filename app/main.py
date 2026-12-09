@@ -93,9 +93,11 @@ def evolucion(filas, trayectoria=(), persona=None, fecha=None):
     columnas = {
         "fecha": "Fecha", "altura": "Altura (cm)", "peso": "Peso (kg)",
         "envergadura": "Envergadura (cm)", "porcentaje_graso": "Grasa corporal (%)",
+        "talla_camiseta": "Talla de camiseta",
     }
     marco = tabla(filas, columnas)
-    disponibles = [col for col in list(columnas.values())[1:] if marco[col].notna().any()]
+    disponibles = [columnas[campo] for campo in ('altura', 'peso', 'envergadura', 'porcentaje_graso')
+                   if marco[columnas[campo]].notna().any()]
     if not disponibles:
         st.info("Las mediciones registradas no contienen valores para representar.")
         return
