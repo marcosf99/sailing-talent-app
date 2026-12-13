@@ -59,6 +59,34 @@ a ejecutar esa semilla sobre una base ya poblada. Los scripts de catálogo de
 clubes y datos de prueba consultan ahora la tabla `federacion`. Las migraciones
 históricas no se reescriben.
 
-Las tablas de programas y pertenencias quedan vacías: el esquema no implica que
-se hayan implementado ya pantallas de gestión de programas ni que un deportista
-pertenezca a alguno. Los clubes, alias, resultados y documentos no se eliminan.
+La migración deja vacías las tablas de programas y pertenencias: no atribuye
+programas a deportistas ni crea datos ficticios. Los clubes, alias, resultados
+y documentos no se eliminan.
+
+## Pantalla de gestión
+
+Los usuarios con permiso de edición encuentran **Programas de tecnificación**
+en **Gestión deportiva**. El perfil de consulta no tiene acceso a esta pantalla.
+
+- **Crear programa**: nombre, federación (incluida la RFEV), clase, técnico
+  responsable, nivel, fecha de inicio, cierre opcional y descripción.
+- **Gestionar programa → Datos y técnico responsable**: modificar todos esos
+  campos o asignar otro responsable existente. Solo hay un responsable por
+  programa, tal como establece el modelo; cambiarlo no crea un historial de
+  entrenadores ni da de alta una nueva ficha de técnico.
+- **Deportistas del programa**: consultar el historial de pertenencias y buscar
+  una ficha existente para incorporarla con sus fechas. La persona puede tener
+  otros programas simultáneos, pero no periodos solapados dentro del mismo.
+- **Editar las fechas de pertenencia**: cerrar un periodo, corregir sus fechas
+  o registrar un motivo de salida, conservando el historial de reincorporaciones.
+
+El periodo de pertenencia debe quedar dentro de las fechas del programa y no
+puede comenzar antes del nacimiento del deportista. El cierre de un programa no
+modifica silenciosamente las pertenencias: hay que marcar **Cerrar también las
+pertenencias abiertas** para terminarlas en esa misma fecha. Los periodos ya
+cerrados se conservan; si alguno queda fuera de las nuevas fechas, se identifica
+al deportista y no se guarda ninguna parte del cambio.
+
+Las escrituras se hacen al pulsar Guardar, en transacciones, con bloqueo del
+programa y control de cambios concurrentes. **Recargar programas** descarta la
+versión anterior del formulario y permite revisar los datos actualizados.
