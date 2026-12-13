@@ -37,11 +37,15 @@ def _cabecera(pagina,palabras,e):
             elif t=='crewname':campo='tripulante'
             elif t=='crew' and perfil=='sailwave':campo='tripulante' if 'nombre' in campos else 'nombre'
             elif t in ('club','clubs','club-barco'):campo='club'
-            elif t in ('nett','net','neto','c1/desc.','c1/desc','puntos'):campo='net'
+            elif t in ('nett','net','neto','c1/desc','c/desc','c/1desc','puntos'):campo='net'
             elif t=='total':campo='total'
             elif t in ('cat','categoria'):campo='categoria'
             if campo and campo not in campos:campos[campo]=dict(p)
         if 'pos' not in campos or 'nombre' not in campos or not ('vela' in campos or 'pais' in campos):continue
+        portuguesa=e._normalizar(rank['text'])=='col' and 'nome' in textos
+        combinada=portuguesa and 'pais' in campos and 'vela' in campos and any(p['text']=='/' for p in banda)
+        if combinada:
+            campos['vela']['x0']=campos.pop('pais')['x0']
         # Cualquier columna intermedia limita las identidades: no absorber edades,
         # IDs World Sailing, flota, patrocinadores ni puntuaciones de las pruebas.
         superior=[p for p in banda if abs(p['top']-rank['top'])<3]
@@ -52,13 +56,15 @@ def _cabecera(pagina,palabras,e):
                 anteriores=[w for w in banda if e._normalizar(w['text'])=='num' and 0<p['x0']-w['x0']<35]
                 if anteriores:p['x0']=min(w['x0'] for w in anteriores)
             previo=[x for x in verticales if x<=p['x0']+1]
-            p['inicio']=max(previo) if previo and abs(p['x0']-max(previo))<15 else p['x0']-3
+            p['inicio']=max(previo) if previo and (portuguesa or abs(p['x0']-max(previo))<15) else p['x0']-3
             bordes.append(p['inicio'])
         # Fin de una columna semántica: la siguiente etiqueta real, respetando
         # etiquetas divididas en dos líneas con el mismo comienzo.
         inicios=sorted({round(x,2) for x in bordes})
         for campo,p in campos.items():
             siguientes=[x for x in inicios if x>p['x1']+1]
+            if portuguesa and verticales:
+                siguientes=[x for x in verticales if x>p['x1']+1]
             if perfil=='cyber':
                 siguientes.extend(x for x in verticales if x>p['x1']+1)
             p['fin']=min(siguientes) if siguientes else pagina.width
@@ -102,11 +108,12 @@ def extraer(pdf,e,huella):
         dict(id='c2',nombre='Tripulación'),dict(id='c3',nombre='Puntos'),dict(id='c4',nombre='Cat')],
         filas=[],avisos=[],paginas=[],huella=huella,clase_detectada=None,perfil=None)
     flota=None;offset=0;maximo=0;vistos=set();relativos=False;anunciada=None;division=None
-    tablas=[]
+    tablas=[];anterior=None
+    patron_portugues=r'\bFLOTILHA\s+(OURO|PRATA|BRONZE)\b'
     patron_flota=r'(?m)^\s*((?:Youth Men|Youth Women|Men|Women|Boys|Girls)\s+)?(?:(?:\d-)?(Gold|Silver|Bronze|Emerald|Purple|White|Fuchsia|Pearl) )?Fleet\s*$'
     for numero,p in enumerate(pdf.pages,1):
         ws=p.dedupe_chars().extract_words(x_tolerance=1,y_tolerance=2)
-        cortes=[0]+[min(w['top'] for w in l)-1 for l in e._lineas(ws) if re.fullmatch(patron_flota,' '.join(w['text'] for w in l),re.I)]
+        cortes=[0]+[min(w['top'] for w in l)-1 for l in e._lineas(ws) if re.fullmatch(patron_flota,' '.join(w['text'] for w in l),re.I) or re.search(patron_portugues,' '.join(w['text'] for w in l),re.I)]
         cortes=sorted(set(cortes+[p.height]))
         tablas.extend((numero,p.crop((0,a,p.width,b))) for a,b in zip(cortes,cortes[1:]) if b-a>5)
     for numero,pagina in tablas:
@@ -118,7 +125,16 @@ def extraer(pdf,e,huella):
             if nueva_division!=division:
                 division=nueva_division;flota=None;offset=0;maximo=0;relativos=False
             anunciada=(grupo.group(2) or '').lower() or None
+        portuguesa=re.search(patron_portugues,texto,re.I)
+        if portuguesa:
+            anunciada={'ouro':'gold','prata':'silver','bronze':'bronze'}[portuguesa.group(1).lower()]
         cab=_cabecera(pagina,palabras,e)
+        if cab:
+            anterior=cab
+        elif anterior:
+            # Las páginas continuadas y la segunda flota reutilizan las mismas
+            # columnas, pero nunca la altura de la cabecera de la primera página.
+            cab=dict(anterior,desde=pagina.bbox[1])
         if not cab:
             salida['paginas'].append(dict(pagina=numero,filas=0));continue
         campos=cab['campos'];salida['perfil']=cab['perfil']
@@ -197,7 +213,7 @@ def extraer(pdf,e,huella):
             clave=(division,general,vela,celdas.get('nombre'),celdas.get('tripulante'))
             if clave in vistos:continue
             vistos.add(clave)
-            puntos=e.convertir_puntos(celdas.get('net') or celdas.get('total'))
+            puntos=e.convertir_puntos(celdas.get('net') if 'net' in campos else celdas.get('total'))
             fuente=dict(numero_fila=len(salida['filas'])+1,pagina_origen=numero,
                 celdas=dict(c0=str(general),c1=vela,c2='\n'.join(p['nombre_original']+((' / '+p['club_original']) if p['club_original'] else '') for p in miembros),c3=str(puntos) if puntos is not None else '',c4=celdas.get('categoria','')),
                 participantes_estructurados=miembros,celdas_fuente=celdas,

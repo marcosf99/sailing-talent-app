@@ -9,7 +9,7 @@ from services import documentos_importacion as d
 from services.deportistas import ValidacionError
 
 
-def crear_pdf(paginas, encabezados=None, encabezados_continuados=None, titulos=None, paso_texto=12, posiciones=None):
+def crear_pdf(paginas, encabezados=None, encabezados_continuados=None, titulos=None, paso_texto=12, posiciones=None, verticales=None, rotulos=None):
     """PDF mínimo con fuente estándar y texto posicionado, sin otra dependencia."""
     encabezados = encabezados or [(20, 'Pos'), (80, 'Barco'), (180, 'Patron'),
                                   (300, 'Cat'), (360, '1'), (420, 'TOTAL'), (500, 'NET'), (555, 'Pos')]
@@ -37,6 +37,10 @@ def crear_pdf(paginas, encabezados=None, encabezados_continuados=None, titulos=N
             contenido.append(f'10 {y+20} m 590 {y+20} l S')
         if filas:
             contenido.append(f'10 {y-20} m 590 {y-20} l S')
+        for x in verticales or []:
+            contenido.append(f'{x} 30 m {x} 440 l S')
+        for x, y, valor in (rotulos or {}).get(indice, []):
+            texto(x, y, valor)
         texto(20, 20, indice + 1)  # Pie de página que no es una fila.
         contenido = '\n'.join(contenido).encode('latin1')
         objetos.append(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 500] /Resources << /Font << /F1 3 0 R >> >> /Contents {page_id+1} 0 R >>'.encode())

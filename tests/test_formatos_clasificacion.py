@@ -5,6 +5,40 @@ from services import extraccion_clasificaciones as e
 
 
 class FormatosClasificacion(unittest.TestCase):
+    def test_puntos_portugueses_y_neto_vacio_no_usa_total(self):
+        for etiqueta in ('C/Desc.', 'C/1Desc.'):
+            with self.subTest(etiqueta=etiqueta):
+                cab=[(20,'Col.'),(80,'PAIS'),(180,'Nome'),(300,'Categoria'),
+                     (420,etiqueta),(500,'Total')]
+                pdf=crear_pdf([[['1','ESP','Ana Lago','Sub 18','21','35'],
+                                ['2','POR','Eva Mar','Sub 16','','40']]],
+                              encabezados=cab,posiciones=[20,80,180,300,420,500])
+                r=e.extraer_pdf(pdf)
+                self.assertEqual([f['celdas']['c3'] for f in r['filas']],['21',''])
+                self.assertEqual(r['filas'][0]['celdas']['c2'],'Ana Lago')
+
+    def test_cabecera_centrada_pais_vela_paginas_y_flota_sin_cabecera(self):
+        cab=[(20,'Col.'),(70,'PAIS / VELA'),(245,'NOME'),
+             (375,'Categoria'),(435,'C/1Desc.'),(510,'Total')]
+        pdf=crear_pdf([
+            [['1','ITA 10','Eva Mar','Sub 18','28','65']],
+            [['2','ESP 20','Ana Lago Ruiz','Sub 16','83','161'],
+             ['1','ESP 30','Elena Sol','Sub 18','230','300']],
+            [['2','ESP 40','Maria Rio Lago','Sub 16','237','310']]],
+            encabezados=cab,posiciones=[20,65,170,365,435,510],
+            verticales=[10,60,165,360,430,505,550],
+            rotulos={0:[(20,445,'FLOTILHA OURO Classificação')],
+                     1:[(20,360,'FLOTILHA PRATA')]})
+        r=e.extraer_pdf(pdf)
+        filas=e.mapear_filas(r,e.sugerir_mapeo(r['columnas']),'automatico')
+        self.assertEqual([f['posicion_general'] for f in filas],[1,2,3,4])
+        self.assertEqual([f['puntos'] for f in filas],[28,83,230,237])
+        self.assertEqual([f['numero_vela_original'] for f in filas],['ITA 10','ESP 20','ESP 30','ESP 40'])
+        self.assertEqual([f['participantes'][0]['nombre_original'] for f in filas],
+                         ['Eva Mar','Ana Lago Ruiz','Elena Sol','Maria Rio Lago'])
+        self.assertEqual([f['puesto_original'] for f in r['filas']],[1,2,1,2])
+        self.assertEqual([f['flota_original'] for f in r['filas']],['gold','gold','silver','silver'])
+
     def test_independiente_no_se_convierte_en_club(self):
         resultado=e.extraer_pdf(crear_pdf([[['1','ESP 10','Ana Lago\nIndependiente','','1','2','1','1']]]))
         filas=e.mapear_filas(resultado,e.sugerir_mapeo(resultado['columnas']),'nombre_club')
