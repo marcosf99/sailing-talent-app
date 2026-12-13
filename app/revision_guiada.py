@@ -6,7 +6,15 @@ from services import revision_lotes as servicio, resultados_importados as result
 from services.deportistas import ValidacionError,ConflictoError
 
 
-def _ir(clave,destino):st.session_state[clave]=destino
+def _recuento_fichas(revision,filas):
+    """Cuenta personas del lote, sin duplicarlas por embarcación o resultado."""
+    personas={p['id_participante_importado']:p for p in revision['participantes']}
+    nuevas={d['participante'] for f in filas for d in f['altas']}
+    existentes={d['dni'] for f in filas for d in f['vinculos']}
+    ids_filas={f['fila'] for f in filas}
+    existentes.update(p['dni_deportista_confirmado'] for p in personas.values()
+        if p['id_fila'] in ids_filas and p['dni_deportista_confirmado'])
+    return len(existentes),len(nuevas)
 
 
 def _guardar(proveedor,operacion,identificador,decisiones,version,campos,al_guardar):
@@ -40,7 +48,7 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
         resumen=lectura((proveedor,'revision_lotes',ident,version),servicio.cargar_resumen,motor,ident)
     except (SQLAlchemyError,KeyError,OSError,ValidacionError):
         st.error('No se pudo preparar la revisión. Pulsa Actualizar revisión.');return None
-    with st.expander('Ajustar identificación de fichas nuevas'):
+    with st.expander('Opciones de identificación'):
         umbral=st.number_input('Umbral de similitud para fichas nuevas',min_value=.65,max_value=.85,
             value=.75,step=.01,format='%.2f',key=prefijo+'_umbral')
         st.caption('Se mantiene el criterio 0,75. Las coincidencias ambiguas, nombres abreviados y equipos incompletos siguen pendientes.')
@@ -56,24 +64,29 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
                 'No se pudo comprobar el lote. Pulsa Actualizar revisión antes de guardar.')
             return None
     incorporadas=sum(f['estado']=='importada' for f in revision['filas'])
-    a,b,c=st.columns(3)
-    a.metric('Resultados incorporados',incorporadas)
-    b.metric('Preparados para guardar',len(plan['preparadas']))
-    c.metric('Necesitan revisión',len(plan['pendientes']))
+    existentes,nuevas=_recuento_fichas(revision,plan['preparadas'])
+    st.subheader('Resumen de la importación')
+    a,b,c,d=st.columns(4)
+    a.metric('Fichas existentes',existentes)
+    b.metric('Fichas nuevas',nuevas)
+    c.metric('Resultados listos',len(plan['preparadas']))
+    d.metric('Casos por revisar',len(plan['pendientes']))
+    excluidas=sum(f['cumple_criterio'] is False for f in revision['filas'])
+    if excluidas:
+        st.caption(f'{excluidas} embarcaciones quedan fuera del criterio de incorporación de esta clasificación.')
+    if incorporadas:
+        st.caption(f'{incorporadas} resultados ya guardados en esta clasificación.')
     if imp['estado']=='completada':
         st.success('Clasificación completada. Los resultados están disponibles en las fichas de los regatistas.');return None
     if imp['estado'] not in ('recibida','extraida','en_revision','parcialmente_importada'):
         st.info('Esta clasificación no admite cambios de identidad.');return None
     if plan['error_regata']:
         st.info('Completa los datos de la regata antes de guardar: '+plan['error_regata'])
-    clave=prefijo+'_ruta'
-    ruta=st.session_state.get(clave,'resumen')
-    if ruta=='resumen':
-        st.subheader('Resultados preparados')
-        st.caption('Revisa la propuesta y deja marcadas las embarcaciones que quieres incorporar. El botón vincula las fichas existentes, crea las nuevas y guarda sus resultados juntos.')
-        st.caption('Las decisiones de nombres se recuerdan para el mismo club. Se comprueban edades, unidades y resultados existentes antes de ofrecer el guardado; los casos dudosos siguen pendientes.')
-        filas=plan['preparadas']
-        if filas:
+    filas=plan['preparadas']
+    elegidas=[f['fila'] for f in filas]
+    if filas:
+        st.caption('Todo lo preparado se guardará junto: se vincularán las fichas existentes, se crearán las nuevas y se incorporarán sus resultados. Solo tienes que resolver los casos dudosos.')
+        with st.expander('Ver resultados preparados o ajustar la selección'):
             marco=pd.DataFrame([{'Guardar':True,'Puesto':f['puesto'],'Participantes en la clasificación':f['nombres'],
                 'Vincular a fichas existentes':f['fichas_existentes'] or '—',
                 'Crear fichas nuevas':f['fichas_nuevas'] or '—','Puntos':f['puntos']}
@@ -83,21 +96,24 @@ def mostrar(proveedor,motor,lectura,revision,clubes,campos,al_guardar):
                 column_config={'Guardar':st.column_config.CheckboxColumn('Guardar')})
             elegidas=[int(i) for i,r in editado.iterrows() if r['Guardar']==True]
             st.caption('Las fichas nuevas reciben un identificador provisional TEMP-. DNI y nacimiento desconocidos siguen pendientes, sin impedir el alta.')
-        else:
-            elegidas=[]
-            st.info('No hay resultados preparados todavía. Resuelve los casos pendientes para continuar.')
+        if len(elegidas)!=len(filas):
+            elegidas_set=set(elegidas)
+            e,n=_recuento_fichas(revision,[f for f in filas if f['fila'] in elegidas_set])
+            st.caption(f'Selección: {len(elegidas)} resultados · {e} fichas existentes · {n} fichas nuevas.')
+    elif plan['pendientes']:
+        st.info('Todavía no hay resultados listos. Resuelve los casos indicados debajo para prepararlos.')
+    if filas:
         if st.button(f"Guardar {len(elegidas)} {'resultado preparado' if len(elegidas)==1 else 'resultados preparados'}",type='primary',
                 disabled=not elegidas or bool(plan['error_regata']),key=prefijo+'_guardar'):
             _guardar(proveedor,'revision_rapida',ident,dict(filas=elegidas,umbral=umbral,version_plan=plan['version']),
                 resumen['version'],campos,al_guardar)
-        if plan['pendientes']:
-            st.button(f"Resolver {len(plan['pendientes'])} {'caso pendiente' if len(plan['pendientes'])==1 else 'casos pendientes'}",on_click=_ir,args=(clave,'pendientes'),key=prefijo+'_pendientes')
-            st.caption('Los casos pendientes quedan fuera del guardado. No bloquean las demás embarcaciones.')
-        return None
-    st.button('Volver al resumen',on_click=_ir,args=(clave,'resumen'),key=prefijo+'_volver')
-    st.subheader('Resolver casos pendientes')
     if not plan['pendientes']:
-        st.success('No quedan casos pendientes. Vuelve al resumen para guardar los resultados preparados.');return None
+        if not plan['error_regata']:
+            st.caption('No hay casos dudosos. Puedes guardar todos los resultados preparados con un solo botón.')
+        return None
+    st.divider()
+    st.subheader('Solo falta revisar estos casos')
+    st.caption('Estos casos quedan fuera del guardado y no bloquean los resultados listos. Cada caso corresponde a una embarcación completa.')
     casos={p['fila']:p for p in plan['pendientes']}
     clave_caso=prefijo+'_caso'
     if st.session_state.get(clave_caso) not in casos:st.session_state.pop(clave_caso,None)

@@ -844,9 +844,12 @@ claves foráneas con `ON UPDATE CASCADE`.
 
 ### Revisión guiada de clasificaciones
 
-La revisión abre un resumen por embarcación, con las fichas existentes que se
-vincularán, las nuevas que se crearán y sus resultados. Se pueden desmarcar
-embarcaciones completas y guardar las demás con un único botón. Un equipo doble
+Al pulsar **Continuar al resumen** en la carga del PDF se abre directamente la
+clasificación recién guardada. El resumen muestra las fichas existentes, las
+fichas nuevas, los resultados listos y los casos por revisar. Las embarcaciones
+preparadas se seleccionan por defecto; el detalle y la selección se pueden abrir
+en **Ver resultados preparados o ajustar la selección**. Un único botón guarda
+las embarcaciones elegidas. Un equipo doble
 puede combinar una ficha existente con una nueva: vínculos, altas TEMP- y
 resultados de cada embarcación se guardan juntos. Antes de ofrecer el guardado se
 comprueban también edades, etapas de unidades y resultados ya existentes mediante
@@ -861,11 +864,14 @@ conflicto de una embarcación: se informa de que hay que comprobar el estado ant
 de reintentar. Las herramientas avanzadas conservan sus operaciones de lote
 completo; el aislamiento por embarcación corresponde a la revisión guiada.
 
-Los casos dudosos quedan en **Resolver casos pendientes**, donde se muestra una
-embarcación cada vez. Desde ahí se identifican clubes, se revisan identidades o
+Los casos dudosos aparecen debajo del resumen, en **Solo falta revisar estos
+casos**, donde se muestra una embarcación cada vez. Desde ahí se identifican clubes, se revisan identidades o
 se completan miembros. Las equivalencias de club se aplican a las apariciones del
-mismo texto y pueden recordarse para próximas cargas. Tras resolverlos, se vuelve
-al resumen para guardar los resultados preparados. DNI y nacimiento desconocidos
+mismo texto y pueden recordarse para próximas cargas. Tras resolverlos, el mismo
+resumen se actualiza sin cambiar de pantalla. Si solo queda una identidad en una
+embarcación, su formulario se abre sin pedir que se seleccione otra vez. Los
+casos pendientes no bloquean el guardado de las demás embarcaciones.
+DNI y nacimiento desconocidos
 siguen pendientes en los filtros de Gestión de deportistas, sin inventar valores.
 
 En la revisión guiada se recuerdan los nombres de las fichas confirmadas cuando

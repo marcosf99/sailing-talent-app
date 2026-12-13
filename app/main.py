@@ -367,9 +367,14 @@ def pagina_informes():
 def pagina_importaciones():
     acceso.exigir_edicion()
     try:
-        importaciones.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
+        importaciones.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura,al_revisar=abrir_resumen_importacion)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
         st.error("No se pudo abrir la importación de clasificaciones. Revisa la conexión y la configuración de la base seleccionada.")
+
+
+def abrir_resumen_importacion(identificador):
+    st.session_state['revision_abrir_'+PROVEEDOR]=identificador
+    st.switch_page(PAGINA_REVISION)
 
 
 def pagina_revision():
@@ -393,6 +398,7 @@ PROVEEDOR, FECHA = configuracion()
 if acceso.puede_editar():
     revisar_cierres_por_edad(PROVEEDOR)
 PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="gestion-deportistas")
+PAGINA_REVISION=st.Page(pagina_revision,title="Revisión de participantes",url_path="revision-participantes")
 PAGINAS = {
     "": [
     st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
@@ -407,7 +413,7 @@ PAGINAS = {
     ],
     "Clasificaciones": [
     st.Page(pagina_importaciones, title="Importar clasificaciones", url_path="importar-clasificaciones"),
-    st.Page(pagina_revision, title="Revisión de participantes", url_path="revision-participantes"),
+    PAGINA_REVISION,
     ],
 }
 if not acceso.puede_editar():

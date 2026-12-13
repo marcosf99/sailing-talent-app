@@ -68,7 +68,7 @@ def _filas_editadas(marco, originales, tripulantes):
     return resultado
 
 
-def mostrar(proveedor, motor, lectura):
+def mostrar(proveedor, motor, lectura, al_revisar=None):
     st.title('Importar clasificaciones')
     st.write('Carga un PDF, elige las columnas y revisa la clasificación antes de guardar un borrador.')
     st.caption('Se admiten PDF con texto seleccionable, hasta 20 MB y 50 páginas. Para un enlace de regata, descarga primero su PDF.')
@@ -107,9 +107,13 @@ def mostrar(proveedor, motor, lectura):
         st.info('Pulsa Analizar PDF para preparar la vista previa de este archivo.')
         return
     guardada = st.session_state.get('importacion_guardada')
-    bloqueada = bool(guardada and guardada['huella'] == huella)
+    etiqueta_proveedor = 'Supabase' if proveedor == 'supabase' else 'Google Cloud SQL'
+    bloqueada = bool(guardada and guardada['huella'] == huella and guardada['proveedor'] == etiqueta_proveedor)
     if bloqueada:
-        st.success(f'Borrador {guardada["id"]} guardado en {guardada["proveedor"]}. Queda pendiente de revisión antes de crear resultados definitivos.')
+        st.success(f'Clasificación guardada en {guardada["proveedor"]}. Abre el resumen para incorporar los resultados y resolver únicamente los casos dudosos.')
+        if al_revisar and st.button('Abrir resumen de importación',key='importacion_abrir_resumen'):
+            al_revisar(guardada['id'])
+            return
     for aviso in resultado['avisos']:
         st.warning(aviso)
     if resultado.get('secciones'):
@@ -241,10 +245,9 @@ def mostrar(proveedor, motor, lectura):
                                                'definitiva': 'Definitiva'}[v], key='importacion_tipo', disabled=bloqueada)
     revision = hashlib.sha256(json.dumps([version, nivel, clase]).encode()).hexdigest()[:12]
     revisada = st.checkbox('He revisado el número de filas, las columnas y la clase seleccionada.', key='importacion_revisada_' + huella + '_' + revision, disabled=bloqueada)
-    etiqueta = 'Supabase' if proveedor == 'supabase' else 'Google Cloud SQL'
     if not bloqueada:
-        st.info(f'El borrador se guardará en {etiqueta}. El PDF original se conservará localmente en este equipo.')
-    if st.button('Guardar borrador para revisar', type='primary', disabled=bloqueada or not revisada or clase is None,
+        st.info(f'El borrador se guardará en {etiqueta_proveedor}. El PDF original se conservará localmente en este equipo.')
+    if st.button('Continuar al resumen' if al_revisar else 'Guardar borrador para revisar', type='primary', disabled=bloqueada or not revisada or clase is None,
                  key='importacion_guardar'):
         campos = {'nombre_archivo': Path(archivo.name).name, 'id_clase': clase, 'nivel': nivel,
                   'nombre_competicion_propuesto': nombre, 'fecha_inicio_propuesta': inicio,
@@ -262,6 +265,9 @@ def mostrar(proveedor, motor, lectura):
         except (SQLAlchemyError, KeyError, OSError):
             st.error('No se pudo confirmar el guardado. Comprueba los borradores guardados antes de reintentar.')
             return
-        st.session_state['importacion_guardada'] = {'id': identificador, 'proveedor': etiqueta, 'huella': huella}
+        st.session_state['importacion_guardada'] = {'id': identificador, 'proveedor': etiqueta_proveedor, 'huella': huella}
         st.session_state['lecturas'] = {}
+        if al_revisar:
+            al_revisar(identificador)
+            return
         st.rerun()
