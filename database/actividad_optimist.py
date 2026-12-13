@@ -12,7 +12,7 @@ def cargar_en_conexion(conexion, fecha):
         LEFT JOIN public.forma_parte fp ON fp.id_unidad=u.id_unidad
         LEFT JOIN public.deportista d ON d.dni=fp.dni_deportista
         LEFT JOIN public.club c ON c.id_club=d.id_club
-        LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+        LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         WHERE LOWER(TRIM(cl.nombre))='optimist' AND u.fecha_fin IS NULL
           AND u.fecha_inicio<=:fecha
         ORDER BY u.id_unidad,fp.dni_deportista

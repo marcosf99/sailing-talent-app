@@ -16,7 +16,7 @@ LOCK TABLE public.club IN SHARE ROW EXCLUSIVE MODE;
 DO $$
 BEGIN
     IF NOT EXISTS (
-        SELECT 1 FROM public.federacion_autonomica
+        SELECT 1 FROM public.federacion
         WHERE nombre = 'Real Federación Gallega de Vela'
     ) THEN
         RAISE EXCEPTION 'Falta Real Federación Gallega de Vela; ejecutar primero sample_data.sql';
@@ -43,14 +43,14 @@ INSERT INTO public.club (
 )
 -- id_club se genera automáticamente; no se inventan contactos ni directores.
 SELECT n.nombre, NULL, NULL, n.localidad, n.provincia,
-    (SELECT id_federacion FROM public.federacion_autonomica
+    (SELECT id_federacion FROM public.federacion
      WHERE nombre = 'Real Federación Gallega de Vela')
 FROM nuevos n
 WHERE NOT EXISTS (
     SELECT 1 FROM public.club c
     WHERE LOWER(BTRIM(c.nombre)) = LOWER(BTRIM(n.nombre))
       AND c.id_federacion = (
-          SELECT id_federacion FROM public.federacion_autonomica
+          SELECT id_federacion FROM public.federacion
           WHERE nombre = 'Real Federación Gallega de Vela'
       )
 );

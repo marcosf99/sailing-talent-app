@@ -113,7 +113,7 @@ def listar_participantes(conexion, identificador):
         FROM public.participante_importado p
         JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
         LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
-        LEFT JOIN public.federacion_autonomica fa ON fa.id_federacion=c.id_federacion
+        LEFT JOIN public.federacion fa ON fa.id_federacion=c.id_federacion
         WHERE f.id_importacion=:id
         ORDER BY f.numero_fila, p.orden_en_tripulacion
     """).columns(fecha_nacimiento_propuesta=Date(), confirmado_en=DateTime(timezone=True)),
@@ -141,7 +141,7 @@ def contexto_participante(conexion, identificador):
         JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
         JOIN public.importacion_clasificacion i ON i.id_importacion=f.id_importacion
         LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
-        LEFT JOIN public.federacion_autonomica fa ON fa.id_federacion=c.id_federacion
+        LEFT JOIN public.federacion fa ON fa.id_federacion=c.id_federacion
         WHERE p.id_participante_importado=:id
     """), {"id": identificador}).mappings().first()
     return dict(r) if r else None
@@ -221,7 +221,7 @@ def fichas_revision(conexion):
                m.tipo AS memoria_tipo,m.id_club AS memoria_club,m.nombre_normalizado AS memoria_nombre
         FROM public.deportista d
         LEFT JOIN public.club c ON c.id_club=d.id_club
-        LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+        LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         LEFT JOIN (
             SELECT dni_deportista,id_club,nombre_normalizado,'variante' AS tipo FROM public.variante_nombre_deportista
             UNION ALL
@@ -323,7 +323,7 @@ def rechazar_otras_sugerencias(conexion, participante, dni_confirmado):
 def clubes_revision(conexion):
     return [dict(r) for r in conexion.execute(text('''
         SELECT c.id_club, c.nombre, c.id_federacion, f.nombre AS federacion
-        FROM public.club c JOIN public.federacion_autonomica f USING(id_federacion)
+        FROM public.club c JOIN public.federacion f USING(id_federacion)
         ORDER BY c.nombre, c.id_club
     ''')).mappings()]
 

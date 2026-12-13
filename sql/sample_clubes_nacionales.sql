@@ -5,10 +5,10 @@
 BEGIN;
 SET LOCAL lock_timeout='10s';
 SET LOCAL statement_timeout='60s';
-LOCK TABLE public.federacion_autonomica, public.club, public.alias_club IN SHARE ROW EXCLUSIVE MODE;
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma)
+LOCK TABLE public.federacion, public.club, public.alias_club IN SHARE ROW EXCLUSIVE MODE;
+INSERT INTO public.federacion(nombre,comunidad_autonoma)
 SELECT 'Federación Vasca de Vela','País Vasco'
-WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación Vasca de Vela');
+WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación Vasca de Vela');
 CREATE TEMP TABLE catalogo_ampliado(nombre TEXT,localidad TEXT,provincia TEXT,federacion TEXT) ON COMMIT DROP;
 INSERT INTO catalogo_ampliado VALUES
 ('Club Náutico de Altea','Altea','Alicante','Federación de la Comunidad Valenciana de Vela'),
@@ -26,13 +26,13 @@ INSERT INTO catalogo_ampliado VALUES
 ('Real Club Marítimo del Abra - Real Sporting Club','Getxo','Bizkaia','Federación Vasca de Vela'),
 ('Club Vela Fluvial As Pontes','As Pontes de García Rodríguez','A Coruña','Real Federación Gallega de Vela');
 DO $$ BEGIN
-IF EXISTS (SELECT 1 FROM catalogo_ampliado n WHERE (SELECT COUNT(*) FROM public.federacion_autonomica f WHERE f.nombre=n.federacion)<>1) THEN
+IF EXISTS (SELECT 1 FROM catalogo_ampliado n WHERE (SELECT COUNT(*) FROM public.federacion f WHERE f.nombre=n.federacion)<>1) THEN
 RAISE EXCEPTION 'Falta una federación o su nombre es ambiguo; revisar antes de ampliar clubes'; END IF;
 IF EXISTS (SELECT 1 FROM catalogo_ampliado n WHERE (SELECT COUNT(*) FROM public.club c WHERE LOWER(BTRIM(c.nombre))=LOWER(n.nombre))>1) THEN
 RAISE EXCEPTION 'Hay clubes con nombre duplicado; revisar antes de ampliar'; END IF;
 END $$;
 INSERT INTO public.club(nombre,director_deportivo,telefono,localidad,provincia,id_federacion)
-SELECT n.nombre,NULL,NULL,n.localidad,n.provincia,(SELECT id_federacion FROM public.federacion_autonomica WHERE nombre=n.federacion)
+SELECT n.nombre,NULL,NULL,n.localidad,n.provincia,(SELECT id_federacion FROM public.federacion WHERE nombre=n.federacion)
 FROM catalogo_ampliado n WHERE NOT EXISTS (SELECT 1 FROM public.club c WHERE LOWER(BTRIM(c.nombre))=LOWER(n.nombre));
 CREATE TEMP TABLE equivalencias_ampliadas(texto TEXT,normalizado TEXT,club TEXT) ON COMMIT DROP;
 INSERT INTO equivalencias_ampliadas VALUES

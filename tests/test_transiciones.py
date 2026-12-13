@@ -161,7 +161,7 @@ class ConsultasTransiciones(unittest.TestCase):
         with self.motor.begin() as c:
             c.exec_driver_sql("ATTACH DATABASE ':memory:' AS public")
             for sentencia in [
-                'CREATE TABLE public.federacion_autonomica (id_federacion INT, nombre TEXT)',
+                'CREATE TABLE public.federacion (id_federacion INT, nombre TEXT)',
                 'CREATE TABLE public.club (id_club INT, nombre TEXT, id_federacion INT)',
                 'CREATE TABLE public.deportista (dni TEXT, nombre TEXT, apellidos TEXT, sexo TEXT, fecha_nacimiento DATE, id_club INT)',
                 'CREATE TABLE public.clase (id_clase INT, nombre TEXT)',

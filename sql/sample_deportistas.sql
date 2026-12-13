@@ -227,7 +227,7 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM st_clubes esperado
         WHERE (SELECT COUNT(*) FROM public.club c
-               JOIN public.federacion_autonomica f
+               JOIN public.federacion f
                  ON f.id_federacion = c.id_federacion
                WHERE c.nombre = esperado.nombre
                  AND f.nombre = esperado.federacion) <> 1

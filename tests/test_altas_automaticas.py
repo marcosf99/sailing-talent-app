@@ -86,7 +86,7 @@ class AltasAutomaticas(unittest.TestCase):
         self.preparar(('Ana Pérez García','Úrsula Abad Montoro'))
         ident = self.resumen['propuestas'][0]['participante']['id_participante_importado']
         with self.engine.begin() as c:
-            c.exec_driver_sql("INSERT INTO federacion_autonomica(nombre) VALUES ('Otra federación')")
+            c.exec_driver_sql("INSERT INTO federacion(nombre) VALUES ('Otra federación')")
             c.exec_driver_sql('UPDATE club SET id_federacion=2 WHERE id_club=2')
             c.execute(text('UPDATE participante_importado SET id_club_identificado=2 WHERE id_participante_importado=:id'),{'id':ident})
         self.actualizar()

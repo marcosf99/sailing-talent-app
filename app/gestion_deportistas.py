@@ -185,7 +185,7 @@ def mostrar(proveedor, motor, lectura):
         )
         opciones_federacion = [None] + list(nombres_federacion)
         federacion = st.selectbox(
-            "Federación autonómica", opciones_federacion,
+            "Federación", opciones_federacion,
             index=opciones_federacion.index(federacion_original),
             format_func=lambda f: "Todas las federaciones" if f is None else nombres_federacion[f],
             key="gestion_federacion_" + clave,

@@ -114,7 +114,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             COALESCE(r.resultados_valorados,0) AS resultados_valorados
         FROM public.deportista d
         LEFT JOIN public.club c ON c.id_club=d.id_club
-        LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+        LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         LEFT JOIN resumen r ON r.dni_deportista=d.dni
         LEFT JOIN clases cl ON cl.dni_deportista=d.dni
         WHERE """+' AND '.join(condiciones)+"""

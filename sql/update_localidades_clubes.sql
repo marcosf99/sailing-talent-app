@@ -31,7 +31,7 @@ SET localidad = CASE WHEN NULLIF(BTRIM(c.localidad), '') IS NULL
                      THEN u.localidad ELSE c.localidad END,
     provincia = CASE WHEN NULLIF(BTRIM(c.provincia), '') IS NULL
                      THEN u.provincia ELSE c.provincia END
-FROM ubicaciones AS u, public.federacion_autonomica AS f
+FROM ubicaciones AS u, public.federacion AS f
 WHERE c.nombre = u.nombre
   AND c.id_federacion = f.id_federacion
   AND f.nombre = u.federacion

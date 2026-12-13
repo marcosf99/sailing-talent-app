@@ -44,7 +44,7 @@ def probar_conexion(engine):
         resultado = conexion.execute(
             text("""
                 SELECT 'Federaciones' AS tabla, COUNT(*) AS total
-                FROM public.federacion_autonomica
+                FROM public.federacion
                 UNION ALL
                 SELECT 'Clubes', COUNT(*) FROM public.club
                 UNION ALL

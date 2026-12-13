@@ -12,7 +12,7 @@
 BEGIN;
 
 -- 1. Federaciones autonómicas (7).
-INSERT INTO public.federacion_autonomica (
+INSERT INTO public.federacion (
     id_federacion, nombre, comunidad_autonoma, director_tecnico,
     direccion, telefono, correo_electronico
 ) VALUES
@@ -31,49 +31,49 @@ INSERT INTO public.club (
     localidad, provincia, id_federacion
 ) VALUES
     (DEFAULT, 'Real Club Náutico de Portosín', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Real Federación Gallega de Vela')),
     (DEFAULT, 'Real Club Náutico de Vigo', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Real Federación Gallega de Vela')),
     (DEFAULT, 'Real Club Náutico de A Coruña', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Real Federación Gallega de Vela')),
     (DEFAULT, 'Real Club Náutico de Sanxenxo', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Real Federación Gallega de Vela')),
     (DEFAULT, 'Real Club Náutico de Palma', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Balear de Vela')),
     (DEFAULT, 'Club Nàutic S''Arenal', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Balear de Vela')),
     (DEFAULT, 'Real Club Náutico Port de Pollença', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Balear de Vela')),
     (DEFAULT, 'Club Marítimo San Antonio de la Playa', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Balear de Vela')),
     (DEFAULT, 'Real Club Náutico de Barcelona', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Catalana de Vela')),
     (DEFAULT, 'Club Náutico El Masnou', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Catalana de Vela')),
     (DEFAULT, 'Club Nàutic El Balís', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Catalana de Vela')),
     (DEFAULT, 'Club Nàutic Garraf', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación Catalana de Vela')),
     (DEFAULT, 'Real Club Náutico de Valencia', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación de la Comunidad Valenciana de Vela')),
     (DEFAULT, 'Real Club de Regatas de Alicante', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación de la Comunidad Valenciana de Vela')),
     (DEFAULT, 'Real Club Náutico de Torrevieja', NULL, NULL, NULL, NULL,
-        (SELECT id_federacion FROM public.federacion_autonomica
+        (SELECT id_federacion FROM public.federacion
          WHERE nombre = 'Federación de la Comunidad Valenciana de Vela'));
 
 -- 3. Clases (8).
