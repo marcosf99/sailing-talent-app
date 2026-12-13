@@ -99,7 +99,7 @@ def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Toda
                    {provisional} AS sin_dni, (d.fecha_nacimiento IS NULL) AS sin_nacimiento
             FROM public.deportista d
             LEFT JOIN public.club c ON c.id_club=d.id_club
-            LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+            LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
             WHERE {' AND '.join(condiciones)}
             ORDER BY d.apellidos, d.nombre, d.dni LIMIT 501
         '''), parametros).mappings()]
@@ -111,7 +111,7 @@ def datos_pendientes(engine):
         filas = c.execute(text('''SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,d.id_club,
             cl.nombre AS club,cl.id_federacion,f.nombre AS federacion
             FROM public.deportista d LEFT JOIN public.club cl ON cl.id_club=d.id_club
-            LEFT JOIN public.federacion_autonomica f ON f.id_federacion=cl.id_federacion
+            LEFT JOIN public.federacion f ON f.id_federacion=cl.id_federacion
             WHERE d.fecha_nacimiento IS NULL OR UPPER(d.dni) LIKE 'TEMP-%'
                OR UPPER(d.dni) LIKE 'TEST-%' OR UPPER(d.dni) LIKE 'STDEMO%'
                OR UPPER(d.dni) LIKE 'PRUEBA%'

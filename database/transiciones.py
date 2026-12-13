@@ -18,7 +18,7 @@ def cargar_datos(engine, fecha):
             JOIN public.unidad_competitiva u ON u.id_unidad=fp.id_unidad
             JOIN public.clase cl ON cl.id_clase=u.id_clase
             LEFT JOIN public.club c ON c.id_club=d.id_club
-            LEFT JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion
+            LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
             WHERE u.fecha_inicio<=:fecha
             ORDER BY d.dni, u.fecha_inicio, u.id_unidad
         ''',

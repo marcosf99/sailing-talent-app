@@ -91,7 +91,7 @@ WITH mediciones AS (
            COALESCE(r.participaciones, 0) AS participaciones, r.mejor_puesto
     FROM public.deportista d
     LEFT JOIN public.club c ON c.id_club = d.id_club
-    LEFT JOIN public.federacion_autonomica f ON f.id_federacion = c.id_federacion
+    LEFT JOIN public.federacion f ON f.id_federacion = c.id_federacion
     LEFT JOIN mediciones m ON m.dni_deportista = d.dni AND m.orden = 1
     LEFT JOIN clases_activas ca ON ca.dni_deportista = d.dni
     LEFT JOIN resultados r ON r.dni_deportista = d.dni
@@ -104,7 +104,7 @@ def listar_federaciones(engine: Engine):
     return _leer(engine, """
         SELECT id_federacion, nombre, comunidad_autonoma, director_tecnico,
                direccion, telefono, correo_electronico
-        FROM public.federacion_autonomica ORDER BY nombre, id_federacion
+        FROM public.federacion ORDER BY nombre, id_federacion
     """)
 
 
@@ -115,7 +115,7 @@ def listar_clubes(engine: Engine, id_federacion: Optional[int] = None):
                c.localidad, c.provincia, c.id_federacion,
                f.nombre AS federacion, f.comunidad_autonoma
         FROM public.club c
-        JOIN public.federacion_autonomica f ON f.id_federacion = c.id_federacion
+        JOIN public.federacion f ON f.id_federacion = c.id_federacion
     """
     parametros = {}
     if id_federacion is not None:

@@ -9,11 +9,11 @@ INSERT INTO nuevos_clubes_fuente VALUES
 ('Club Nàutic Costa Brava - Vela Palamós','Federación Catalana de Vela'),
 ('Club Marina Sada','Real Federación Gallega de Vela');
 DO $$ BEGIN
-IF EXISTS(SELECT 1 FROM nuevos_clubes_fuente n WHERE (SELECT COUNT(*) FROM public.federacion_autonomica f WHERE f.nombre=n.federacion)<>1) THEN RAISE EXCEPTION 'Federación de referencia ausente o ambigua'; END IF;
-IF EXISTS(SELECT 1 FROM nuevos_clubes_fuente n JOIN public.club c ON c.nombre=n.nombre JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion WHERE f.nombre<>n.federacion) THEN RAISE EXCEPTION 'Club ya asociado a otra federación'; END IF;
+IF EXISTS(SELECT 1 FROM nuevos_clubes_fuente n WHERE (SELECT COUNT(*) FROM public.federacion f WHERE f.nombre=n.federacion)<>1) THEN RAISE EXCEPTION 'Federación de referencia ausente o ambigua'; END IF;
+IF EXISTS(SELECT 1 FROM nuevos_clubes_fuente n JOIN public.club c ON c.nombre=n.nombre JOIN public.federacion f ON f.id_federacion=c.id_federacion WHERE f.nombre<>n.federacion) THEN RAISE EXCEPTION 'Club ya asociado a otra federación'; END IF;
 END $$;
 INSERT INTO public.club(nombre,id_federacion)
-SELECT n.nombre,f.id_federacion FROM nuevos_clubes_fuente n JOIN public.federacion_autonomica f ON f.nombre=n.federacion
+SELECT n.nombre,f.id_federacion FROM nuevos_clubes_fuente n JOIN public.federacion f ON f.nombre=n.federacion
 WHERE NOT EXISTS(SELECT 1 FROM public.club c WHERE c.nombre=n.nombre);
 CREATE TEMP TABLE equivalencias_fuente(texto TEXT,normalizado TEXT,club TEXT,contexto TEXT) ON COMMIT DROP;
 INSERT INTO equivalencias_fuente VALUES

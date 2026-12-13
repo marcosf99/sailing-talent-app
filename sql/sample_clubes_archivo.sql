@@ -4,12 +4,12 @@
 -- Localidad, provincia y contactos no contrastados quedan NULL.
 BEGIN;
 SET LOCAL lock_timeout='10s';
-LOCK TABLE public.federacion_autonomica,public.club,public.alias_club IN SHARE ROW EXCLUSIVE MODE;
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma) SELECT 'Federación de Vela de la Región de Murcia','Región de Murcia' WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación de Vela de la Región de Murcia');
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma) SELECT 'Federación Madrileña de Vela','Comunidad de Madrid' WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación Madrileña de Vela');
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma) SELECT 'Federación Asturiana de Vela','Principado de Asturias' WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación Asturiana de Vela');
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma) SELECT 'Federación Navarra de Vela','Navarra' WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación Navarra de Vela');
-INSERT INTO public.federacion_autonomica(nombre,comunidad_autonoma) SELECT 'Federación Melillense de Vela','Melilla' WHERE NOT EXISTS (SELECT 1 FROM public.federacion_autonomica WHERE nombre='Federación Melillense de Vela');
+LOCK TABLE public.federacion,public.club,public.alias_club IN SHARE ROW EXCLUSIVE MODE;
+INSERT INTO public.federacion(nombre,comunidad_autonoma) SELECT 'Federación de Vela de la Región de Murcia','Región de Murcia' WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación de Vela de la Región de Murcia');
+INSERT INTO public.federacion(nombre,comunidad_autonoma) SELECT 'Federación Madrileña de Vela','Comunidad de Madrid' WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación Madrileña de Vela');
+INSERT INTO public.federacion(nombre,comunidad_autonoma) SELECT 'Federación Asturiana de Vela','Principado de Asturias' WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación Asturiana de Vela');
+INSERT INTO public.federacion(nombre,comunidad_autonoma) SELECT 'Federación Navarra de Vela','Navarra' WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación Navarra de Vela');
+INSERT INTO public.federacion(nombre,comunidad_autonoma) SELECT 'Federación Melillense de Vela','Melilla' WHERE NOT EXISTS (SELECT 1 FROM public.federacion WHERE nombre='Federación Melillense de Vela');
 CREATE TEMP TABLE clubes_archivo(nombre TEXT,federacion TEXT) ON COMMIT DROP;
 INSERT INTO clubes_archivo VALUES
 ('Real Club Marítimo de Sotogrande','Federación Andaluza de Vela'),
@@ -108,11 +108,11 @@ INSERT INTO clubes_archivo VALUES
 ('Club Náutico de Sada','Real Federación Gallega de Vela'),
 ('Club Náutico de Panxón','Real Federación Gallega de Vela');
 DO $$ BEGIN
-IF EXISTS(SELECT 1 FROM clubes_archivo n WHERE (SELECT COUNT(*) FROM public.federacion_autonomica f WHERE f.nombre=n.federacion)<>1) THEN RAISE EXCEPTION 'Federación ausente o ambigua'; END IF;
-IF EXISTS(SELECT 1 FROM clubes_archivo n JOIN public.club c ON c.nombre=n.nombre JOIN public.federacion_autonomica f ON f.id_federacion=c.id_federacion WHERE f.nombre<>n.federacion) THEN RAISE EXCEPTION 'Un club ya pertenece a otra federación'; END IF;
+IF EXISTS(SELECT 1 FROM clubes_archivo n WHERE (SELECT COUNT(*) FROM public.federacion f WHERE f.nombre=n.federacion)<>1) THEN RAISE EXCEPTION 'Federación ausente o ambigua'; END IF;
+IF EXISTS(SELECT 1 FROM clubes_archivo n JOIN public.club c ON c.nombre=n.nombre JOIN public.federacion f ON f.id_federacion=c.id_federacion WHERE f.nombre<>n.federacion) THEN RAISE EXCEPTION 'Un club ya pertenece a otra federación'; END IF;
 END $$;
 INSERT INTO public.club(nombre,director_deportivo,telefono,localidad,provincia,id_federacion)
-SELECT n.nombre,NULL,NULL,NULL,NULL,f.id_federacion FROM clubes_archivo n JOIN public.federacion_autonomica f ON f.nombre=n.federacion
+SELECT n.nombre,NULL,NULL,NULL,NULL,f.id_federacion FROM clubes_archivo n JOIN public.federacion f ON f.nombre=n.federacion
 WHERE NOT EXISTS(SELECT 1 FROM public.club c WHERE c.nombre=n.nombre);
 CREATE TEMP TABLE alias_archivo(texto TEXT,normalizado TEXT,club TEXT) ON COMMIT DROP;
 INSERT INTO alias_archivo VALUES

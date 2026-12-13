@@ -144,7 +144,7 @@ class PersistenciaImportaciones(unittest.TestCase):
         finally:
             raw.close()
         with self.engine.begin() as c:
-            c.exec_driver_sql("INSERT INTO federacion_autonomica(nombre) VALUES ('Federación')")
+            c.exec_driver_sql("INSERT INTO federacion(nombre) VALUES ('Federación')")
             c.exec_driver_sql("INSERT INTO club(nombre,id_federacion) VALUES ('Club A',1),('Club B',1)")
             c.exec_driver_sql("INSERT INTO clase(nombre,numero_tripulantes,es_olimpica) VALUES ('Optimist',1,0),('420',2,0)")
             c.exec_driver_sql("INSERT INTO deportista(dni,nombre,apellidos,id_club) VALUES ('D1','Ana','Pérez',1),('D2','Luis','Lago',1)")

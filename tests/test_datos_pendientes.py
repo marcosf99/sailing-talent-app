@@ -14,7 +14,7 @@ class DatosPendientes(unittest.TestCase):
         self.db=fixtures.PersistenciaImportaciones();self.db.setUp();self.addCleanup(self.db.doCleanups)
         with self.db.engine.begin() as c:
             c.exec_driver_sql('DELETE FROM deportista')
-            c.exec_driver_sql("INSERT INTO federacion_autonomica(nombre) VALUES ('Otra federación')")
+            c.exec_driver_sql("INSERT INTO federacion(nombre) VALUES ('Otra federación')")
             c.exec_driver_sql('UPDATE club SET id_federacion=2 WHERE id_club=2')
             c.exec_driver_sql("""INSERT INTO deportista(dni,nombre,apellidos,fecha_nacimiento,id_club) VALUES
                 ('TEMP-ABC','Ana','Pérez',NULL,1),('12345678Z','Luis','Lago',NULL,1),

@@ -9,19 +9,21 @@ SET LOCAL search_path TO public, pg_catalog;
 
 
 -- ============================================================
--- 1. FEDERACION_AUTONOMICA
+-- 1. FEDERACION
 -- ============================================================
 
-CREATE TABLE federacion_autonomica (
+CREATE TABLE federacion (
     id_federacion INTEGER GENERATED ALWAYS AS IDENTITY,
     nombre VARCHAR(150) NOT NULL,
+    siglas VARCHAR(20),
+    ambito VARCHAR(20) NOT NULL DEFAULT 'Autonomico' CHECK (ambito IN ('Autonomico','Nacional')),
     comunidad_autonoma VARCHAR(100),
     director_tecnico VARCHAR(150),
     direccion VARCHAR(250),
     telefono VARCHAR(20),
     correo_electronico VARCHAR(150),
 
-    CONSTRAINT pk_federacion_autonomica
+    CONSTRAINT pk_federacion
         PRIMARY KEY (id_federacion),
 
     CONSTRAINT uq_federacion_nombre
@@ -47,7 +49,7 @@ CREATE TABLE club (
 
     CONSTRAINT fk_club_federacion
         FOREIGN KEY (id_federacion)
-        REFERENCES federacion_autonomica(id_federacion)
+        REFERENCES federacion(id_federacion)
         ON UPDATE CASCADE
         ON DELETE RESTRICT
 );
@@ -733,5 +735,36 @@ CREATE TABLE fusion_deportista (
 );
 CREATE INDEX idx_fusion_deportista_destino ON fusion_deportista(dni_deportista);
 ALTER TABLE fusion_deportista ENABLE ROW LEVEL SECURITY;
+
+-- Programas por federación, clase y técnico, y pertenencias temporales.
+CREATE TABLE programa_tecnificacion (
+    programa_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL CHECK (BTRIM(nombre) <> ''),
+    federacion_id INTEGER NOT NULL REFERENCES federacion(id_federacion) ON UPDATE CASCADE ON DELETE RESTRICT,
+    clase_id INTEGER NOT NULL REFERENCES clase(id_clase) ON UPDATE CASCADE ON DELETE RESTRICT,
+    tecnico_id VARCHAR(20) NOT NULL REFERENCES tecnico(dni) ON UPDATE CASCADE ON DELETE RESTRICT,
+    nivel VARCHAR(100) NOT NULL CHECK (BTRIM(nivel) <> ''),
+    fecha_inicio DATE NOT NULL,
+    fecha_fin DATE,
+    descripcion TEXT,
+    CONSTRAINT chk_programa_fechas CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio)
+);
+CREATE INDEX idx_programa_federacion ON programa_tecnificacion(federacion_id);
+CREATE INDEX idx_programa_clase ON programa_tecnificacion(clase_id);
+CREATE INDEX idx_programa_tecnico ON programa_tecnificacion(tecnico_id);
+ALTER TABLE programa_tecnificacion ENABLE ROW LEVEL SECURITY;
+
+CREATE TABLE pertenencia_programa (
+    pertenencia_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    programa_id INTEGER NOT NULL REFERENCES programa_tecnificacion(programa_id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    deportista_id VARCHAR(20) NOT NULL REFERENCES deportista(dni) ON UPDATE CASCADE ON DELETE RESTRICT,
+    fecha_inicio DATE NOT NULL,
+    fecha_fin DATE,
+    motivo_salida VARCHAR(250),
+    CONSTRAINT chk_pertenencia_fechas CHECK (fecha_fin IS NULL OR fecha_fin >= fecha_inicio),
+    CONSTRAINT uq_pertenencia_periodo UNIQUE (programa_id,deportista_id,fecha_inicio)
+);
+CREATE INDEX idx_pertenencia_deportista ON pertenencia_programa(deportista_id);
+ALTER TABLE pertenencia_programa ENABLE ROW LEVEL SECURITY;
 
 COMMIT;
