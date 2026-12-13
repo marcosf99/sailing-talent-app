@@ -131,13 +131,38 @@ class PantallaRevision(unittest.TestCase):
         self.at.run()
         self.assertEqual(len(self.at.exception),0)
         self.assertFalse(any(c.label=='Revisar una identidad individual · coincidencias dudosas o correcciones' for c in self.at.checkbox))
-        self.assertFalse(any(r.label=='Decisión' for r in self.at.radio))
+        self.assertTrue(any(r.label=='Decisión' for r in self.at.radio))
         self.assertFalse(any(e.label=='Datos personales pendientes · por federación y club' for e in self.at.expander))
-        next(b for b in self.at.button if b.label=='Resolver 2 casos pendientes').click().run()
         self.assertEqual(len(self.at.exception),0)
         self.assertTrue(any(r.label=='Decisión' for r in self.at.radio))
-        selector=next(s for s in self.at.selectbox if s.label=='Participante que deseas revisar')
-        self.assertEqual(len(selector.options),1)
+        self.assertFalse(any(s.label=='Participante que deseas revisar' for s in self.at.selectbox))
+        selector=next(s for s in self.at.selectbox if s.label=='Caso que quieres resolver')
+        self.assertEqual(len(selector.options),2)
+
+    def test_abrir_desde_carga_selecciona_el_borrador_y_el_resumen(self):
+        self.at.session_state['revision_abrir_supabase']=1
+        self.at.session_state['revision_pagina']=3
+        self.at.run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.at.selectbox(key='revision_borrador_supabase').value,1)
+        self.assertEqual(self.at.number_input(key='revision_pagina').value,1)
+        self.assertFalse(self.at.checkbox(key='revision_interfaz_detallada').value)
+        self.assertTrue(any(s.value=='Resumen de la importación' for s in self.at.subheader))
+
+    def test_enlace_a_borrador_fuera_de_la_pagina_no_cambia_al_interactuar(self):
+        self.mocks[0].return_value=[dict(id_importacion=77,nombre_archivo='otra.pdf',
+            url_origen=None,nombre_clase='Optimist')]
+        def revision(*args):
+            r=self.contenido()
+            r['importacion'].update(nombre_archivo='regata.pdf',url_origen=None)
+            return r
+        self.mocks[1].side_effect=revision
+        self.at.session_state['revision_abrir_supabase']=1
+        self.at.run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.at.selectbox(key='revision_borrador_supabase').value,1)
+        self.at.run()
+        self.assertEqual(self.at.selectbox(key='revision_borrador_supabase').value,1)
 
     def test_vinculo_exige_eleccion_y_confirmacion(self):
         self.at.run()

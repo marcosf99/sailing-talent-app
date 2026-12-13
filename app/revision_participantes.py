@@ -99,7 +99,7 @@ def mostrar(proveedor, motor, lectura):
 
 def _mostrar(proveedor, motor, lectura, pantalla):
     st.title('Revisión de participantes')
-    st.write('Revisa las identidades seleccionadas y vincula una ficha existente o completa los datos para crearla.')
+    st.write('Guarda juntos los resultados preparados y revisa solo los casos que necesitan una decisión.')
     etiqueta = 'Supabase' if proveedor == 'supabase' else 'Google Cloud SQL'
     st.info(f'Las decisiones se guardarán en {etiqueta}. La clasificación conservará su carácter provisional o definitivo.')
     mensaje = st.session_state.pop('revision_mensaje', None)
@@ -110,7 +110,17 @@ def _mostrar(proveedor, motor, lectura, pantalla):
         for clave in list(st.session_state):
             if clave.startswith('revision_guiada_evento_'+proveedor+'_'):
                 st.session_state.pop(clave,None)
-    pagina = int(st.number_input('Página de borradores', min_value=1, value=1, key='revision_pagina'))
+    abrir=st.session_state.pop('revision_abrir_'+proveedor,None)
+    if abrir is not None:
+        st.session_state['revision_enlace_'+proveedor]=abrir
+        st.session_state['revision_pagina']=1
+        st.session_state['revision_borrador_'+proveedor]=abrir
+        st.session_state['revision_interfaz_detallada']=False
+    cambiar=st.expander('Cambiar de clasificación')
+    with cambiar:
+        pagina = int(st.number_input('Página de borradores', min_value=1, value=1, key='revision_pagina'))
+    if pagina!=1:
+        st.session_state.pop('revision_enlace_'+proveedor,None)
     try:
         lista = lectura((proveedor, 'revision_borradores', pagina), borradores.listar_borradores, motor, 50, (pagina - 1) * 50)
     except ERRORES:
@@ -120,11 +130,21 @@ def _mostrar(proveedor, motor, lectura, pantalla):
         st.info('No hay borradores en esta página. Carga una clasificación o vuelve a la primera página.')
         return
     por_id = {b['id_importacion']: b for b in lista}
+    directa=st.session_state.get('revision_enlace_'+proveedor)
+    if directa is not None and directa not in por_id:
+        try:
+            elegida=lectura((proveedor,'revision_contenido',directa),servicio.cargar_revision,motor,directa)
+            por_id[directa]=elegida['importacion']
+        except (servicio.ValidacionError,*ERRORES):
+            st.session_state.pop('revision_enlace_'+proveedor,None)
+            st.error('No se pudo abrir la clasificación guardada. Actualiza la revisión e inténtalo de nuevo.')
+            return
     clave_borrador = 'revision_borrador_' + proveedor
     if st.session_state.get(clave_borrador) not in por_id:
         st.session_state.pop(clave_borrador, None)
-    identificador = st.selectbox('Borrador', list(por_id), key=clave_borrador,
-                                 format_func=lambda i: f'{i} · {por_id[i]["nombre_archivo"] or por_id[i]["url_origen"]} · {por_id[i]["nombre_clase"]}')
+    with cambiar:
+        identificador = st.selectbox('Borrador', list(por_id), key=clave_borrador,
+                                     format_func=lambda i: f'{i} · {por_id[i]["nombre_archivo"] or por_id[i]["url_origen"]} · {por_id[i]["nombre_clase"]}')
     try:
         revision = lectura((proveedor, 'revision_contenido', identificador), servicio.cargar_revision, motor, identificador)
         clubes = lectura((proveedor, 'clubes'), datos.cargar_clubes, motor)
@@ -194,8 +214,11 @@ def _revision_individual(proveedor,motor,lectura,revision,clubes,federaciones,da
     clave_persona = f'revision_persona_{proveedor}_{identificador}'
     if st.session_state.get(clave_persona) not in por_persona:
         st.session_state.pop(clave_persona, None)
-    participante = st.selectbox('Participante que deseas revisar', list(por_persona), key=clave_persona,
-                                format_func=lambda i: f'Puesto {por_persona[i]["fila"]["posicion_general"] or "sin confirmar"} · {por_persona[i]["nombre_original"]} · {"Confirmado" if por_persona[i]["dni_deportista_confirmado"] else "Pendiente"}')
+    if solo_ids is not None and len(visibles)==1:
+        participante=visibles[0]['id_participante_importado']
+    else:
+        participante = st.selectbox('Participante que deseas revisar', list(por_persona), key=clave_persona,
+                                    format_func=lambda i: f'Puesto {por_persona[i]["fila"]["posicion_general"] or "sin confirmar"} · {por_persona[i]["nombre_original"]} · {"Confirmado" if por_persona[i]["dni_deportista_confirmado"] else "Pendiente"}')
     p = por_persona[participante]
     fila = p['fila']
     editable = editable and fila['estado'] != 'importada'

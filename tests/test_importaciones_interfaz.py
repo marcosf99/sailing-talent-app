@@ -45,6 +45,43 @@ class VistaPrevia(unittest.TestCase):
     def revisar(self):
         next(c for c in self.at.checkbox if c.label.startswith('He revisado')).check().run()
 
+    def test_continuar_abre_el_resumen_sin_repetir_el_guardado(self):
+        script=SCRIPT.replace('from app import importaciones',
+            "import streamlit as st\nfrom app import importaciones\ndef abrir(ident):\n    st.session_state['resumen_abierto']=ident")
+        script=script.replace('"motor", lectura)', '"motor", lectura, al_revisar=abrir)')
+        self.at=AppTest.from_string(script,default_timeout=15)
+        self.analizar();self.configurar();self.revisar()
+        self.assertEqual(self.at.button(key='importacion_guardar').label,'Continuar al resumen')
+        self.at.button(key='importacion_guardar').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertEqual(self.at.session_state['resumen_abierto'],7)
+        self.at.run()
+        self.at.button(key='importacion_abrir_resumen').click().run()
+        self.mocks[2].assert_called_once()
+
+    def test_fallo_de_guardado_no_abre_resumen(self):
+        script=SCRIPT.replace('from app import importaciones',
+            "import streamlit as st\nfrom app import importaciones\ndef abrir(ident):\n    st.session_state['resumen_abierto']=ident")
+        script=script.replace('"motor", lectura)', '"motor", lectura, al_revisar=abrir)')
+        self.at=AppTest.from_string(script,default_timeout=15)
+        self.mocks[2].side_effect=vista.servicio.ConflictoError('No se guardó el borrador.')
+        self.analizar();self.configurar();self.revisar()
+        self.at.button(key='importacion_guardar').click().run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertNotIn('resumen_abierto',self.at.session_state)
+        self.assertTrue(any('No se guardó' in e.value for e in self.at.error))
+
+    def test_borrador_de_otro_proveedor_no_bloquea_ni_abre_su_resumen(self):
+        self.analizar();self.configurar();self.revisar()
+        self.at.button(key='importacion_guardar').click().run()
+        guardada=dict(self.at.session_state['importacion_guardada'])
+        guardada['proveedor']='Google Cloud SQL'
+        self.at.session_state['importacion_guardada']=guardada
+        self.at.run()
+        self.assertEqual(len(self.at.exception),0)
+        self.assertFalse(self.at.button(key='importacion_guardar').disabled)
+        self.assertEqual(len(self.at.success),0)
+
     def test_no_guarda_al_analizar_y_exige_revision(self):
         self.analizar();self.configurar()
         self.assertTrue(self.at.button(key='importacion_guardar').disabled)
@@ -84,7 +121,7 @@ class VistaPrevia(unittest.TestCase):
         self.revisar()
         self.at.button(key='importacion_guardar').click().run()
         self.assertEqual(len(self.at.exception), 0)
-        self.assertIn('Borrador 7 guardado en Supabase', self.at.success[0].value)
+        self.assertIn('Clasificación guardada en Supabase', self.at.success[0].value)
         proveedor, contenido, campos, filas = self.mocks[2].call_args.args
         self.assertEqual(proveedor, 'supabase')
         self.assertEqual(contenido, self.pdf)
