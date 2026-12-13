@@ -112,6 +112,9 @@ def plan_altas_automaticas(contenido, propuestas, umbral='.75'):
                 motivo='Nombre compatible con una abreviatura o un apellido omitido: revisar identidad.'
         if motivo is None and (not nombre.strip() or not apellidos.strip()):
             motivo='Falta confirmar nombre y apellidos.'
+        if motivo is None and not any(p not in {'de','del','la','las','los','y','da','do','dos','das'}
+                for p in revision.normalizar(apellidos).split()):
+            motivo='El apellido está incompleto en la clasificación: confirma la identidad antes de crear la ficha.'
         if motivo is None and p['id_club_identificado'] is None and (p.get('club_original') or '').strip():
             motivo='Falta identificar el club.'
         if motivo is None and p['fila'].get('datos_originales',{}).get('avisos_extraccion'):

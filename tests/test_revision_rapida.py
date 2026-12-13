@@ -88,6 +88,13 @@ class RevisionRapida(unittest.TestCase):
         self.assertEqual(self.plan['preparadas'],[])
         self.assertEqual(self.db.contar('deportista'),2)
 
+    def test_apellido_recortado_a_una_particula_no_crea_una_ficha_automatica(self):
+        self.crear(tripulantes=1,nombres=('Celia De',))
+        self.assertEqual(self.plan['preparadas'],[])
+        self.assertEqual(len(self.plan['pendientes']),1)
+        self.assertIn('apellido está incompleto',self.plan['pendientes'][0]['motivo'])
+        self.assertEqual(self.db.contar('deportista'),2)
+
     def test_club_ausente_en_la_fuente_permanece_nulo_sin_bloquear_el_alta(self):
         self.crear()
         with self.engine.begin() as c:
