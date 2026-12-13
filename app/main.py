@@ -18,6 +18,7 @@ import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
 
 from app import acceso
+from app import programas
 from app import datos, candidatos, gestion_deportistas, antropometria, unidades_competitivas, informes, importaciones, revision_participantes
 from services import edad_clases
 from app import consulta_informes, transiciones, evolucion as graficos_evolucion
@@ -157,7 +158,7 @@ def configuracion():
                       "cand_usar_edad", "cand_edad_min", "cand_edad_max", "cand_usar_altura", "cand_altura"):
             st.session_state.pop(clave, None)
         for clave in list(st.session_state):
-            if clave.startswith(("gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
+            if clave.startswith(("programas_", "gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
                 st.session_state.pop(clave, None)
         st.session_state["proveedor_anterior"] = proveedor
 
@@ -379,6 +380,14 @@ def pagina_revision():
         st.error("No se pudo abrir la revisión de participantes. Comprueba la conexión y actualiza los datos.")
 
 
+def pagina_programas():
+    acceso.exigir_edicion()
+    try:
+        programas.mostrar(PROVEEDOR, motor(PROVEEDOR), lectura)
+    except (SQLAlchemyError, KeyError, ValueError, OSError):
+        st.error('No se pudieron cargar los programas. Revisa la conexión y que la base tenga aplicada la migración 005.')
+
+
 PERSONA = acceso.iniciar_sesion()
 PROVEEDOR, FECHA = configuracion()
 if acceso.puede_editar():
@@ -394,6 +403,7 @@ PAGINAS = {
     st.Page(pagina_antropometria, title="Registros antropométricos", url_path="registros-antropometricos"),
     st.Page(pagina_unidades, title="Unidades competitivas", url_path="unidades-competitivas"),
     st.Page(pagina_informes, title="Informes técnicos", url_path="informes-tecnicos"),
+    st.Page(pagina_programas, title="Programas de tecnificación", url_path="programas-tecnificacion"),
     ],
     "Clasificaciones": [
     st.Page(pagina_importaciones, title="Importar clasificaciones", url_path="importar-clasificaciones"),
