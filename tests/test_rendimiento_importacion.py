@@ -17,7 +17,7 @@ def medir(n,existentes):
   for i in range(n):
    dni='REND-'+str(i)
    c.execute(text('INSERT INTO deportista(dni,nombre,apellidos) VALUES (:dni,:nombre,:apellido)'),{'dni':dni,'nombre':'Persona','apellido':str(i)})
-   c.execute(text("UPDATE participante_importado SET dni_deportista_confirmado=:dni,estado='vinculado',confirmado_en=CURRENT_TIMESTAMP,rol_propuesto='Patron' WHERE id_fila=(SELECT id_fila FROM fila_clasificacion_importada WHERE id_importacion=:imp AND numero_fila=:fila)"),{'dni':dni,'imp':ident,'fila':i+1})
+   c.execute(text("UPDATE participante_importado SET dni_deportista_confirmado=:dni,estado='vinculado',confirmado_en=CURRENT_TIMESTAMP,rol_propuesto='Patron' WHERE id_fila=(SELECT id_fila FROM fila_clasificacion WHERE id_importacion=:imp AND numero_fila=:fila)"),{'dni':dni,'imp':ident,'fila':i+1})
    if existentes:
     unidad=c.execute(text("INSERT INTO unidad_competitiva(fecha_inicio,id_clase) VALUES ('2026-01-01',1) RETURNING id_unidad")).scalar_one()
     c.execute(text("INSERT INTO forma_parte(dni_deportista,id_unidad,rol) VALUES (:dni,:u,'Patron')"),{'dni':dni,'u':unidad})

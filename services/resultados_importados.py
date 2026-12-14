@@ -274,10 +274,7 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
     co = _competicion(conexion, imp, campos)
     # El bloqueo de la competición serializa otros lotes de resultados.
     conexion.execute(text('SELECT id_competicion FROM public.competicion WHERE id_competicion=:id FOR UPDATE'), {'id': co})
-    conexion.execute(text('''UPDATE public.importacion_clasificacion SET id_competicion=:co,
-        nombre_competicion_propuesto=:nombre, fecha_inicio_propuesta=:fecha_inicio,
-        fecha_fin_propuesta=:fecha_fin, localidad_propuesta=:localidad,
-        tipo_clasificacion=:tipo_clasificacion WHERE id_importacion=:id'''), {**campos, 'co': co, 'id': identificador})
+    datos.guardar_datos_regata(conexion,identificador,campos,competicion=co)
     personas = {p['dni']:dict(p) for p in conexion.execute(text('''SELECT dni,fecha_nacimiento
         FROM public.deportista WHERE dni IN :dnis ORDER BY dni FOR UPDATE''')
         .bindparams(bindparam('dnis',expanding=True)).columns(fecha_nacimiento=Date()),
@@ -312,10 +309,10 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
             nuevos.append({**f, 'unidad': unidad, 'co': co})
         confirmadas.append({'id': f['id_fila'], 'unidad': unidad, 'co': co})
     datos.guardar_resultados_lote(conexion, nuevos, confirmadas)
-    pendientes = conexion.execute(text('''SELECT COUNT(*) FROM public.fila_clasificacion_importada
+    pendientes = conexion.execute(text('''SELECT COUNT(*) FROM public.fila_clasificacion
         WHERE id_importacion=:id AND estado NOT IN ('importada','excluida')
           AND (cumple_criterio IS TRUE OR cumple_criterio IS NULL)'''), {'id': identificador}).scalar_one()
-    conexion.execute(text('UPDATE public.importacion_clasificacion SET estado=:estado WHERE id_importacion=:id'),
+    conexion.execute(text('UPDATE public.documento_clasificacion SET estado=:estado WHERE id_importacion=:id'),
                      {'id': identificador, 'estado': 'parcialmente_importada' if pendientes else 'completada'})
     return len(seleccionadas)
 
@@ -352,11 +349,7 @@ def guardar_con_resultado(engine, participante, accion, campos, version,
                 _competicion(conexion, antes['importacion'], metadatos)
             # La validación del nacimiento debe utilizar las fechas corregidas
             # en este formulario, no las propuestas anteriores del borrador.
-            conexion.execute(text('''UPDATE public.importacion_clasificacion SET
-                nombre_competicion_propuesto=:nombre, fecha_inicio_propuesta=:fecha_inicio,
-                fecha_fin_propuesta=:fecha_fin, localidad_propuesta=:localidad,
-                tipo_clasificacion=:tipo_clasificacion WHERE id_importacion=:id
-            '''), {**metadatos, 'id': p['id_importacion']})
+            datos.guardar_datos_regata(conexion,p['id_importacion'],metadatos)
             dni = guardar_revision_en_conexion(conexion, participante, accion, campos, version,
                                                dni_existente, confirmar_nuevo_distinto)
             actual = contenido()

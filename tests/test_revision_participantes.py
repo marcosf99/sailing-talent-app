@@ -41,7 +41,7 @@ class RevisionParticipantes(unittest.TestCase):
     def test_borrador_antiguo_no_permite_crear_extranjero_seleccionado(self):
         p = self.persona()
         with self.engine.begin() as c:
-            c.execute(text("UPDATE fila_clasificacion_importada SET numero_vela_original='POR 123',cumple_criterio=TRUE WHERE id_fila=:id"),{'id':p['id_fila']})
+            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='POR 123',cumple_criterio=TRUE WHERE id_fila=:id"),{'id':p['id_fila']})
         with self.assertRaisesRegex(ValidacionError, 'ESP'):
             self.guardar('crear')
         self.assertEqual(self.db.contar('deportista'), 2)
@@ -181,7 +181,7 @@ class RevisionParticipantes(unittest.TestCase):
 
     def test_importacion_cerrada_impide_guardar(self):
         with self.engine.begin() as c:
-            c.execute(text("UPDATE importacion_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': self.ident})
+            c.execute(text("UPDATE documento_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': self.ident})
         with self.assertRaises(ConflictoError):
             self.guardar('crear', confirmar_nuevo_distinto=True)
 

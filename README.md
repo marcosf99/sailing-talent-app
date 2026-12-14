@@ -35,8 +35,8 @@ Gestionar la trayectoria deportiva de regatistas, incluyendo:
 
 ## Ampliacion del esquema: importacion de clasificaciones
 
-El esquema contiene 16 tablas: las 11 originales y cinco tablas de revision:
-`importacion_clasificacion`, `fila_clasificacion_importada`,
+El esquema actual contiene 21 tablas. La carga y revisión utiliza
+`documento_clasificacion`, `fila_clasificacion`,
 `participante_importado`, `coincidencia_propuesta` y `alias_club`.
 Estas cinco tablas se crean vacias; no se modifican los scripts de datos de ejemplo.
 
@@ -69,7 +69,7 @@ SELECT table_name
 FROM information_schema.tables
 WHERE table_schema = 'public'
   AND table_name IN (
-    'importacion_clasificacion', 'fila_clasificacion_importada',
+    'documento_clasificacion', 'fila_clasificacion',
     'participante_importado', 'coincidencia_propuesta', 'alias_club'
   )
 ORDER BY table_name;
@@ -1014,3 +1014,28 @@ El índice utiliza los tres mejores resultados del periodo (100 %, 50 %, 25 %):
 del puesto. No corrige tamaño de flota, calidad de rivales ni oportunidades de competir.
 La consulta agrega resultados y última medición en una lectura, sin consultas por ficha.
 Estas pantallas son de lectura y no requieren una migración.
+
+## Documentos y filas de clasificación (migración 006)
+
+`sql/create_tables.sql` crea directamente `documento_clasificacion` y
+`fila_clasificacion`. En una base existente que ya tenga las migraciones 001–005,
+ejecutar una vez `sql/migrations/006_documentos_clasificacion.sql` antes de desplegar
+esta versión. La operación es transaccional y renombra tablas sin recrear sus filas.
+El identificador `id_importacion` se conserva para mantener las referencias.
+
+La competición conserva nombre, fechas y localidad confirmados. Los cuatro campos
+propuestos dejan de ser columnas del documento: solo se conservan dentro de
+`datos_regata_propuestos` mientras no hay competición vinculada, y se vacían al
+confirmarla. La API interna del formulario sigue devolviendo fechas tipadas y
+obtiene los datos confirmados mediante la competición. Nivel y clase del documento
+se mantienen porque se necesitan para seleccionar participantes antes de confirmar
+la regata. El PDF, su huella, las filas originales y sus vínculos se conservan.
+
+En bases migradas quedan dos vistas con los nombres anteriores para permitir la
+transición de la versión publicada: usan `security_invoker` y acceso restringido al
+servidor. Son compatibilidad técnica, no entidades nuevas del modelo. La migración
+comprueba que no haya propuestas confirmadas discrepantes antes de quitar columnas.
+
+La actualización en Supabase no migra automáticamente Google Cloud SQL: allí debe
+aplicarse también la migración 006 antes de utilizar esta versión para importar.
+No volver a ejecutar 001 ni `create_tables.sql` sobre una base existente.

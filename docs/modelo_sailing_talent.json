@@ -1,0 +1,773 @@
+{
+  "entidades": [
+    {
+      "id": "e1",
+      "nombre": "CLASE",
+      "atributos": [
+        "id_clase",
+        "nombre",
+        "numero_tripulantes",
+        "es_olimpica"
+      ],
+      "clave": [
+        "id_clase"
+      ],
+      "x": 1253,
+      "y": 600,
+      "foranea": []
+    },
+    {
+      "id": "e2",
+      "nombre": "UNIDAD COMPETITIVA",
+      "atributos": [
+        "id_unidad",
+        "fecha_inicio",
+        "fecha_fin",
+        "clase"
+      ],
+      "clave": [
+        "id_unidad"
+      ],
+      "foranea": [
+        "clase"
+      ],
+      "x": 670,
+      "y": 636
+    },
+    {
+      "id": "e3",
+      "nombre": "COMPETICIÓN",
+      "atributos": [
+        "id_competicion",
+        "nombre",
+        "fecha_inicio",
+        "fecha_fin",
+        "localidad",
+        "nivel",
+        "id_clase"
+      ],
+      "clave": [
+        "id_competicion"
+      ],
+      "foranea": [
+        "id_clase"
+      ],
+      "x": 1251,
+      "y": 800
+    },
+    {
+      "id": "e4",
+      "nombre": "FEDERACIÓN",
+      "atributos": [
+        "id_federacion",
+        "nombre",
+        "siglas",
+        "ambito",
+        "comunidad_autonoma",
+        "director_tecnico",
+        "direccion",
+        "telefono",
+        "correo_electronico"
+      ],
+      "clave": [
+        "id_federacion"
+      ],
+      "x": 606,
+      "y": 799,
+      "foranea": []
+    },
+    {
+      "id": "e5",
+      "nombre": "TÉCNICO",
+      "atributos": [
+        "dni técnico",
+        "nombre",
+        "apellidos",
+        "titulacion"
+      ],
+      "clave": [
+        "dni técnico"
+      ],
+      "x": 110,
+      "y": 613,
+      "foranea": []
+    },
+    {
+      "id": "e6",
+      "nombre": "INFORME",
+      "atributos": [
+        "id_informe",
+        "fecha",
+        "estrategia",
+        "tactica",
+        "trimado",
+        "tecnica",
+        "fortalezas",
+        "debilidades",
+        "recomendaciones",
+        "deportista",
+        "técnico"
+      ],
+      "clave": [
+        "id_informe"
+      ],
+      "foranea": [
+        "deportista",
+        "técnico"
+      ],
+      "x": 71,
+      "y": 1032
+    },
+    {
+      "id": "e7",
+      "nombre": "CLUB",
+      "atributos": [
+        "id_club",
+        "nombre",
+        "director_deportivo",
+        "telefono",
+        "localidad",
+        "provincia",
+        "federacion"
+      ],
+      "clave": [
+        "id_club"
+      ],
+      "foranea": [
+        "federacion"
+      ],
+      "x": 747,
+      "y": 1088
+    },
+    {
+      "id": "e8",
+      "nombre": "ALIAS CLUB",
+      "atributos": [
+        "id_alias",
+        "texto_alias",
+        "texto_normalizado",
+        "contexto_fuente",
+        "confirmado_en",
+        "club"
+      ],
+      "clave": [
+        "id_alias"
+      ],
+      "foranea": [
+        "club"
+      ],
+      "x": 1084,
+      "y": 910,
+      "ab": {
+        "dx": 0,
+        "dy": 0
+      }
+    },
+    {
+      "id": "e9",
+      "nombre": "REGISTRO ANTROPOMÉTRICO",
+      "atributos": [
+        "id_registro",
+        "fecha",
+        "altura",
+        "peso",
+        "envergadura",
+        "porcentaje_graso",
+        "deportista"
+      ],
+      "clave": [
+        "id_registro"
+      ],
+      "foranea": [
+        "deportista"
+      ],
+      "x": 165,
+      "y": 1450
+    },
+    {
+      "id": "e10",
+      "nombre": "DEPORTISTA",
+      "atributos": [
+        "dni deportista",
+        "nombre",
+        "apellidos",
+        "fecha_nacimiento",
+        "sexo"
+      ],
+      "clave": [
+        "dni deportista"
+      ],
+      "foranea": [],
+      "x": 389,
+      "y": 1207
+    },
+    {
+      "id": "e11",
+      "nombre": "DOCUMENTO DE CLASIFICACIÓN",
+      "atributos": [
+        "id_importacion",
+        "tipo_fuente",
+        "nombre_archivo",
+        "url_origen",
+        "referencia_documento",
+        "huella_documento",
+        "creado_en",
+        "actualizado_en",
+        "estado",
+        "datos_regata_propuestos",
+        "nivel",
+        "id_clase",
+        "tipo_clasificacion",
+        "fecha_actualizacion_fuente",
+        "mapeo_columnas",
+        "criterio_inclusion",
+        "observaciones",
+        "id_competicion"
+      ],
+      "clave": [
+        "id_importacion"
+      ],
+      "foranea": [
+        "id_clase",
+        "id_competicion"
+      ],
+      "x": 1620,
+      "y": 865
+    },
+    {
+      "id": "e12",
+      "nombre": "FILA DE CLASIFICACIÓN",
+      "atributos": [
+        "id_fila",
+        "id_importacion",
+        "numero_fila",
+        "pagina_origen",
+        "datos_originales",
+        "numero_vela_original",
+        "codigo_pais_vela",
+        "posicion_general",
+        "puntos",
+        "categoria_original",
+        "posicion_categoria",
+        "cumple_criterio",
+        "motivo_seleccion",
+        "estado",
+        "incidencias",
+        "observaciones_revision",
+        "id_unidad_confirmada",
+        "id_competicion_confirmada"
+      ],
+      "clave": [
+        "id_fila"
+      ],
+      "foranea": [
+        "id_importacion",
+        "id_unidad_confirmada",
+        "id_competicion_confirmada"
+      ],
+      "x": 1361,
+      "y": 1067,
+      "ab": {
+        "dx": 1,
+        "dy": 0
+      }
+    },
+    {
+      "id": "e13",
+      "nombre": "PARTICIPANTE IMPORTADO",
+      "atributos": [
+        "id_participante_importado",
+        "orden_en_tripulacion",
+        "nombre_propuesto",
+        "apellidos_propuestos",
+        "documento_propuesto",
+        "fecha_nacimiento_propuesta",
+        "sexo_propuesto",
+        "club_original",
+        "federacion_original",
+        "rol_propuesto",
+        "estado",
+        "observaciones_revision",
+        "confirmado_en",
+        "id_fila"
+      ],
+      "clave": [
+        "id_participante_importado"
+      ],
+      "foranea": [
+        "id_fila"
+      ],
+      "x": 991,
+      "y": 1366
+    },
+    {
+      "id": "e14",
+      "nombre": "PROGRAMA DE TECNIFICACIÓN",
+      "atributos": [
+        "programa_id",
+        "nombre",
+        "federacion_id",
+        "clase_id",
+        "tecnico_id",
+        "nivel",
+        "fecha_inicio",
+        "fecha_fin",
+        "descripcion"
+      ],
+      "clave": [
+        "programa_id"
+      ],
+      "foranea": [
+        "federacion_id",
+        "clase_id",
+        "tecnico_id"
+      ],
+      "x": 650,
+      "y": 70
+    },
+    {
+      "id": "e15",
+      "nombre": "PERTENENCIA A PROGRAMA",
+      "atributos": [
+        "pertenencia_id",
+        "programa_id",
+        "deportista_id",
+        "fecha_inicio",
+        "fecha_fin",
+        "motivo_salida"
+      ],
+      "clave": [
+        "pertenencia_id"
+      ],
+      "foranea": [
+        "programa_id",
+        "deportista_id"
+      ],
+      "x": 250,
+      "y": 320
+    }
+  ],
+  "correspondencias": [
+    {
+      "id": "r1",
+      "nombre": "define",
+      "atributos": [],
+      "x": 937,
+      "y": 600,
+      "conexiones": [
+        {
+          "entidad": "e1",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e2",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r4",
+      "nombre": "PARTICIPA_EN",
+      "atributos": [
+        "id_unidad",
+        "id_competicion",
+        "posicion_general",
+        "posicion_categoria",
+        "puntos"
+      ],
+      "clave": [
+        "id_unidad",
+        "id_competicion"
+      ],
+      "foranea": [
+        "id_unidad",
+        "id_competicion"
+      ],
+      "x": 927,
+      "y": 713,
+      "conexiones": [
+        {
+          "entidad": "e2",
+          "cardinalidad": "N",
+          "obligatoria": true
+        },
+        {
+          "entidad": "e3",
+          "cardinalidad": "M",
+          "obligatoria": true
+        }
+      ]
+    },
+    {
+      "id": "r5",
+      "nombre": "FORMA_PARTE",
+      "atributos": [
+        "dni_deportista",
+        "id_unidad",
+        "rol"
+      ],
+      "clave": [
+        "dni_deportista",
+        "id_unidad"
+      ],
+      "foranea": [
+        "dni_deportista",
+        "id_unidad"
+      ],
+      "x": 329,
+      "y": 990,
+      "conexiones": [
+        {
+          "entidad": "e2",
+          "cardinalidad": "N",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e10",
+          "cardinalidad": "M",
+          "obligatoria": false
+        }
+      ]
+    },
+    {
+      "id": "r6",
+      "nombre": "agrupa",
+      "atributos": [],
+      "x": 774,
+      "y": 909,
+      "conexiones": [
+        {
+          "entidad": "e4",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e7",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r7",
+      "nombre": "adscribe",
+      "atributos": [
+        "id club",
+        "dni deportista"
+      ],
+      "x": 605,
+      "y": 1242,
+      "conexiones": [
+        {
+          "entidad": "e7",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e10",
+          "cardinalidad": "N",
+          "obligatoria": false
+        }
+      ],
+      "clave": [
+        "dni deportista"
+      ],
+      "foranea": [
+        "id club",
+        "dni deportista"
+      ]
+    },
+    {
+      "id": "r8",
+      "nombre": "posee",
+      "atributos": [],
+      "x": 914,
+      "y": 993,
+      "conexiones": [
+        {
+          "entidad": "e7",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e8",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r10",
+      "nombre": "redacta",
+      "atributos": [],
+      "x": 134,
+      "y": 833,
+      "conexiones": [
+        {
+          "entidad": "e5",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e6",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r11",
+      "nombre": "recibe",
+      "atributos": [],
+      "x": 196,
+      "y": 1144,
+      "conexiones": [
+        {
+          "entidad": "e10",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e6",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r12",
+      "nombre": "registra",
+      "atributos": [],
+      "x": 180,
+      "y": 1327,
+      "conexiones": [
+        {
+          "entidad": "e10",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e9",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r13",
+      "nombre": "competicion confirmada",
+      "atributos": [],
+      "x": 1513,
+      "y": 746,
+      "conexiones": [
+        {
+          "entidad": "e3",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e11",
+          "cardinalidad": "N",
+          "obligatoria": false
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r14",
+      "nombre": "contiene",
+      "atributos": [],
+      "x": 1341,
+      "y": 919,
+      "conexiones": [
+        {
+          "entidad": "e11",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e12",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r16",
+      "nombre": "obtiene",
+      "atributos": [],
+      "x": 1087,
+      "y": 1172,
+      "conexiones": [
+        {
+          "entidad": "e12",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e13",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ],
+      "clave": [],
+      "foranea": []
+    },
+    {
+      "id": "r18",
+      "nombre": "COINCIDENCIA PROPUESTA",
+      "atributos": [
+        "id_participante_importado",
+        "dni_deportista",
+        "indice_similitud",
+        "motivos",
+        "estado_revision",
+        "revisado_en"
+      ],
+      "clave": [
+        "id_participante_importado",
+        "dni_deportista"
+      ],
+      "foranea": [
+        "id_participante_importado",
+        "dni_deportista"
+      ],
+      "x": 489,
+      "y": 1366,
+      "conexiones": [
+        {
+          "entidad": "e10",
+          "cardinalidad": "N",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e13",
+          "cardinalidad": "M",
+          "obligatoria": false
+        }
+      ]
+    },
+    {
+      "id": "r19",
+      "nombre": "organiza",
+      "atributos": [],
+      "clave": [],
+      "foranea": [],
+      "x": 820,
+      "y": 380,
+      "conexiones": [
+        {
+          "entidad": "e4",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e14",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ]
+    },
+    {
+      "id": "r20",
+      "nombre": "corresponde a una clase",
+      "atributos": [],
+      "clave": [],
+      "foranea": [],
+      "x": 1100,
+      "y": 230,
+      "conexiones": [
+        {
+          "entidad": "e1",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e14",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ]
+    },
+    {
+      "id": "r21",
+      "nombre": "dirige",
+      "atributos": [],
+      "clave": [],
+      "foranea": [],
+      "x": 310,
+      "y": 160,
+      "conexiones": [
+        {
+          "entidad": "e5",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e14",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ]
+    },
+    {
+      "id": "r22",
+      "nombre": "registra pertenencias",
+      "atributos": [],
+      "clave": [],
+      "foranea": [],
+      "x": 450,
+      "y": 210,
+      "conexiones": [
+        {
+          "entidad": "e14",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e15",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ]
+    },
+    {
+      "id": "r23",
+      "nombre": "tiene pertenencias",
+      "atributos": [],
+      "clave": [],
+      "foranea": [],
+      "x": 390,
+      "y": 960,
+      "conexiones": [
+        {
+          "entidad": "e10",
+          "cardinalidad": "1",
+          "obligatoria": false
+        },
+        {
+          "entidad": "e15",
+          "cardinalidad": "N",
+          "obligatoria": true
+        }
+      ]
+    }
+  ]
+}

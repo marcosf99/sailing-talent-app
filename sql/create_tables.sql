@@ -387,11 +387,11 @@ ALTER TABLE competicion
     UNIQUE (id_competicion, id_clase);
 
 -- ============================================================
--- 12. IMPORTACION_CLASIFICACION
+-- 12. DOCUMENTO_CLASIFICACION
 -- Una importacion corresponde a una clase y a una version de la fuente.
 -- Los datos de competicion pueden completarse durante la revision.
 -- ============================================================
-CREATE TABLE importacion_clasificacion (
+CREATE TABLE documento_clasificacion (
     id_importacion INTEGER GENERATED ALWAYS AS IDENTITY,
     tipo_fuente VARCHAR(10) NOT NULL,
     nombre_archivo TEXT,
@@ -401,10 +401,7 @@ CREATE TABLE importacion_clasificacion (
     creado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado VARCHAR(30) NOT NULL DEFAULT 'recibida',
-    nombre_competicion_propuesto VARCHAR(200),
-    fecha_inicio_propuesta DATE,
-    fecha_fin_propuesta DATE,
-    localidad_propuesta VARCHAR(100),
+    datos_regata_propuestos JSONB NOT NULL DEFAULT '{}'::JSONB,
     nivel VARCHAR(30),
     id_clase INTEGER NOT NULL,
     tipo_clasificacion VARCHAR(20) NOT NULL DEFAULT 'sin_confirmar',
@@ -446,8 +443,10 @@ CREATE TABLE importacion_clasificacion (
         CHECK (nivel IN ('Autonomico', 'Nacional', 'Internacional')),
     CONSTRAINT chk_importacion_tipo_clasificacion
         CHECK (tipo_clasificacion IN ('provisional', 'definitiva', 'sin_confirmar')),
-    CONSTRAINT chk_importacion_fechas
-        CHECK (fecha_fin_propuesta >= fecha_inicio_propuesta),
+    CONSTRAINT chk_documento_propuesta
+        CHECK (JSONB_TYPEOF(datos_regata_propuestos) = 'object'),
+    CONSTRAINT chk_documento_confirmado_sin_propuesta
+        CHECK (id_competicion IS NULL OR datos_regata_propuestos = '{}'::JSONB),
     CONSTRAINT chk_importacion_mapeo
         CHECK (JSONB_TYPEOF(mapeo_columnas) = 'object'),
     CONSTRAINT chk_importacion_criterio
@@ -460,15 +459,16 @@ CREATE TABLE importacion_clasificacion (
         )
 );
 
-COMMENT ON COLUMN importacion_clasificacion.huella_documento IS
+COMMENT ON COLUMN documento_clasificacion.huella_documento IS
     'SHA-256 en hexadecimal minusculo de la copia de la fuente. No es unica: un documento puede contener varias clases.';
-COMMENT ON COLUMN importacion_clasificacion.criterio_inclusion IS
+COMMENT ON COLUMN documento_clasificacion.criterio_inclusion IS
     'Instantanea JSON del criterio confirmado: Autonomico <=40, Nacional <=80 o Internacional con ESP en numero de vela; incluye empates en el corte.';
 
 -- actualizado_en cambia automaticamente cuando se modifica la importacion.
 CREATE FUNCTION actualizar_fecha_importacion_clasificacion()
 RETURNS TRIGGER
 LANGUAGE plpgsql
+SET search_path=pg_catalog,public
 AS $$
 BEGIN
     NEW.actualizado_en := CURRENT_TIMESTAMP;
@@ -477,16 +477,16 @@ END;
 $$;
 
 CREATE TRIGGER trg_importacion_actualizado_en
-    BEFORE UPDATE ON importacion_clasificacion
+    BEFORE UPDATE ON documento_clasificacion
     FOR EACH ROW
     EXECUTE FUNCTION actualizar_fecha_importacion_clasificacion();
 
 -- ============================================================
--- 13. FILA_CLASIFICACION_IMPORTADA
+-- 13. FILA_CLASIFICACION
 -- Una fila representa una unidad de la clasificacion original.
 -- Las posiciones NO son unicas: se conservan los empates oficiales.
 -- ============================================================
-CREATE TABLE fila_clasificacion_importada (
+CREATE TABLE fila_clasificacion (
     id_fila INTEGER GENERATED ALWAYS AS IDENTITY,
     id_importacion INTEGER NOT NULL,
     numero_fila INTEGER NOT NULL,
@@ -510,7 +510,7 @@ CREATE TABLE fila_clasificacion_importada (
     CONSTRAINT uq_fila_importacion_numero UNIQUE (id_importacion, numero_fila),
     CONSTRAINT fk_fila_importacion
         FOREIGN KEY (id_importacion)
-        REFERENCES importacion_clasificacion(id_importacion)
+        REFERENCES documento_clasificacion(id_importacion)
         ON UPDATE CASCADE ON DELETE CASCADE,
     -- MATCH FULL exige que ambas columnas sean NULL o ambas tengan valor.
     CONSTRAINT fk_fila_resultado_confirmado
@@ -519,7 +519,7 @@ CREATE TABLE fila_clasificacion_importada (
         MATCH FULL ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT fk_fila_competicion_importacion
         FOREIGN KEY (id_importacion, id_competicion_confirmada)
-        REFERENCES importacion_clasificacion(id_importacion, id_competicion)
+        REFERENCES documento_clasificacion(id_importacion, id_competicion)
         ON UPDATE CASCADE ON DELETE RESTRICT,
     CONSTRAINT chk_fila_numero CHECK (numero_fila > 0),
     CONSTRAINT chk_fila_pagina CHECK (pagina_origen > 0),
@@ -542,9 +542,9 @@ CREATE TABLE fila_clasificacion_importada (
         )
 );
 
-COMMENT ON COLUMN fila_clasificacion_importada.cumple_criterio IS
+COMMENT ON COLUMN fila_clasificacion.cumple_criterio IS
     'NULL: no evaluado; TRUE: seleccionado; FALSE: fuera de criterio. No se selecciona ni se confirma automaticamente por este campo.';
-COMMENT ON COLUMN fila_clasificacion_importada.id_competicion_confirmada IS
+COMMENT ON COLUMN fila_clasificacion.id_competicion_confirmada IS
     'Junto con id_unidad_confirmada identifica el resultado en participa_en; debe pertenecer a la competicion confirmada de la importacion.';
 
 -- ============================================================
@@ -575,7 +575,7 @@ CREATE TABLE participante_importado (
     CONSTRAINT uq_participante_fila_orden UNIQUE (id_fila, orden_en_tripulacion),
     CONSTRAINT uq_participante_fila_deportista UNIQUE (id_fila, dni_deportista_confirmado),
     CONSTRAINT fk_participante_fila
-        FOREIGN KEY (id_fila) REFERENCES fila_clasificacion_importada(id_fila)
+        FOREIGN KEY (id_fila) REFERENCES fila_clasificacion(id_fila)
         ON UPDATE CASCADE ON DELETE CASCADE,
     CONSTRAINT fk_participante_club
         FOREIGN KEY (id_club_identificado) REFERENCES club(id_club)
@@ -664,13 +664,13 @@ CREATE TABLE alias_club (
 
 -- Indices para revisar pendientes y resolver claves foraneas.
 CREATE INDEX idx_importacion_competicion_clase
-    ON importacion_clasificacion (id_competicion, id_clase);
-CREATE INDEX idx_importacion_clase ON importacion_clasificacion (id_clase);
-CREATE INDEX idx_importacion_estado ON importacion_clasificacion (estado);
+    ON documento_clasificacion (id_competicion, id_clase);
+CREATE INDEX idx_importacion_clase ON documento_clasificacion (id_clase);
+CREATE INDEX idx_importacion_estado ON documento_clasificacion (estado);
 CREATE INDEX idx_fila_importacion_estado
-    ON fila_clasificacion_importada (id_importacion, estado);
+    ON fila_clasificacion (id_importacion, estado);
 CREATE INDEX idx_fila_resultado_confirmado
-    ON fila_clasificacion_importada (id_unidad_confirmada, id_competicion_confirmada);
+    ON fila_clasificacion (id_unidad_confirmada, id_competicion_confirmada);
 CREATE INDEX idx_participante_club ON participante_importado (id_club_identificado);
 CREATE INDEX idx_participante_deportista ON participante_importado (dni_deportista_confirmado);
 CREATE INDEX idx_participante_estado ON participante_importado (estado);
@@ -686,8 +686,8 @@ CREATE UNIQUE INDEX uq_alias_contexto
 -- Sin politicas, la Data API no da acceso a estos datos de revision.
 -- El backend conectado como propietario de las tablas sigue teniendo acceso.
 -- Si se usa un usuario SQL distinto, habra que definir sus permisos/politicas.
-ALTER TABLE importacion_clasificacion ENABLE ROW LEVEL SECURITY;
-ALTER TABLE fila_clasificacion_importada ENABLE ROW LEVEL SECURITY;
+ALTER TABLE documento_clasificacion ENABLE ROW LEVEL SECURITY;
+ALTER TABLE fila_clasificacion ENABLE ROW LEVEL SECURITY;
 ALTER TABLE participante_importado ENABLE ROW LEVEL SECURITY;
 ALTER TABLE coincidencia_propuesta ENABLE ROW LEVEL SECURITY;
 ALTER TABLE alias_club ENABLE ROW LEVEL SECURITY;
