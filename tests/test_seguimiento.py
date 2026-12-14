@@ -63,6 +63,18 @@ class Seguimiento(unittest.TestCase):
         for cambios in (dict(nacimiento='otro'),dict(nivel='x'),dict(anio_min=2020,anio_max=2010),dict(anio_min=True),dict(anio_max=2030)):
             with self.subTest(cambios=cambios),self.assertRaises(ValueError):self.leer(**cambios)
 
+    def test_sexo_filtra_antes_del_limite_y_conserva_los_filtros_deportivos(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE deportista SET sexo='Femenino' WHERE dni='D1'")
+            c.exec_driver_sql("UPDATE deportista SET sexo='Masculino' WHERE dni='D2'")
+            c.exec_driver_sql("INSERT INTO deportista(dni,nombre,apellidos) VALUES ('D3','Sin','Sexo')")
+        self.assertEqual([r['dni'] for r in self.leer(sexo='Masculino',limite=1)],['D2'])
+        self.assertEqual([r['dni'] for r in self.leer(sexo='Femenino',clases=['Optimist','420'])],['D1'])
+        self.assertEqual(self.leer(sexo='Masculino',clases=['Optimist','420']),[])
+        self.assertEqual([r['dni'] for r in self.leer(sexo='Sin registrar')],['D3'])
+        self.assertEqual(len(self.leer(sexo=None)),3)
+        with self.assertRaises(ValueError):self.leer(sexo="'; DROP TABLE deportista; --")
+
     def test_seleccion_multiple_historica_o_activa_sin_repetir_fichas(self):
         self.assertEqual([r['dni'] for r in self.leer(clases=['Optimist'])],['D1'])
         self.assertEqual(self.leer(clases=['Optimist'],solo_activas=True),[])

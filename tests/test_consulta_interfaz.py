@@ -21,6 +21,8 @@ def buscar(motor,texto,club,fecha=None,**filtros):
         'mejor_nacional':None if p['dni'].endswith('4') else 1,
         'ultima_regata':None if p['dni'].endswith('4') else date(2026,5,2)} for p in PERSONAS]
     if filtros.get('nacimiento')=='Pendiente':filas=[p for p in filas if p['fecha_nacimiento'] is None]
+    if filtros.get('sexo'):
+        filas=[p for p in filas if p['sexo']==(None if filtros['sexo']=='Sin registrar' else filtros['sexo'])]
     return filas
 
 def ficha(motor,dni,fecha):
@@ -178,6 +180,24 @@ class TestInterfaz(unittest.TestCase):
             at=self.app.run()
             buscar_fichas.assert_not_called()
             self.assertTrue(any('Selecciona una clase' in i.value for i in at.info))
+
+    def test_sexo_se_combina_con_clases_y_se_aplica_al_buscar(self):
+        with patch.object(datos,'buscar',side_effect=buscar) as consulta:
+            at=self.app.run()
+            self.assertIsNone(at.selectbox(key='consulta_filtro_sexo').value)
+            at.selectbox(key='consulta_filtro_sexo').set_value('Femenino')
+            next(b for b in at.button if b.label=='Buscar').click().run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(consulta.call_args.kwargs['sexo'],'Femenino')
+            self.assertEqual(consulta.call_args.kwargs['clases'],('Optimist',))
+            self.assertEqual(at.selectbox(key='regatista').value,'STDEMO0001')
+            self.assertEqual(len(at.dataframe[0].value),1)
+            at.selectbox(key='consulta_filtro_sexo').set_value('Sin registrar')
+            next(b for b in at.button if b.label=='Buscar').click().run()
+            self.assertTrue(any('No se han encontrado' in i.value for i in at.info))
+            at.selectbox(key='consulta_filtro_sexo').set_value(None)
+            next(b for b in at.button if b.label=='Buscar').click().run()
+            self.assertEqual(len(at.dataframe[0].value),2)
 
     def test_tarjeta_abre_el_historial_correcto(self):
         at=self.app.run()
