@@ -737,6 +737,15 @@ de duplicados está en esta misma pantalla. Ya no hay una ventana independiente
 de Calidad de fichas. El acceso desde la consulta individual sigue abriendo
 directamente el mismo formulario, sin depender del límite del listado.
 No hay un segundo formulario específico de nacimiento.
+El botón **Completar fechas de nacimiento** utiliza ese mismo editor para
+trabajar con una cola de fichas sin nacimiento. Conserva los filtros por club y
+federación; **Guardar y siguiente** guarda la ficha y avanza al siguiente
+pendiente. **Dejar para después** no escribe nada y permite retomar las fichas
+aplazadas. Las aplazadas se excluyen antes del límite de consulta, de modo que no
+ocultan las siguientes fichas de grupos grandes. Los demás datos personales
+siguen disponibles en un apartado plegado. Antes de guardar se muestran los
+límites por edad de Optimist e ILCA 4; el guardado mantiene la comprobación de
+conflictos y la revisión posterior de cierres. No se asigna una fecha por defecto.
 La fecha desconocida permanece vacía: no se infiere del nombre, categoría o
 resultado. El guardado comprueba que la ficha no haya cambiado y conserva su
 historial. El DNI provisional no impide completar el nacimiento.

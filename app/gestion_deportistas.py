@@ -14,6 +14,85 @@ from app import datos_pendientes, duplicados
 ERRORES_CONEXION = (SQLAlchemyError, KeyError, OSError)
 
 
+def _iniciar_nacimientos(proveedor):
+    st.session_state['gestion_nacimientos_'+proveedor]=True
+    st.session_state['gestion_aplazadas_'+proveedor]=[]
+    st.session_state['gestion_nacimientos_guardados_'+proveedor]=0
+    st.session_state['gestion_modo']='Editar ficha'
+    st.session_state['gestion_filtro_dato_'+proveedor]='Sin fecha de nacimiento'
+    filtros=dict(st.session_state.get('gestion_filtros_'+proveedor,{}))
+    filtros['dato']='Sin fecha de nacimiento'
+    st.session_state['gestion_filtros_'+proveedor]=filtros
+    st.session_state.pop('gestion_acceso_directo',None)
+    _limpiar_editor()
+
+
+def _limpiar_editor():
+    st.session_state.pop('gestion_original',None)
+    st.session_state.pop('gestion_documento',None)
+    st.session_state['gestion_version']=st.session_state.get('gestion_version',0)+1
+
+
+def _aplazar_nacimiento(proveedor,dni):
+    st.session_state['gestion_aplazadas_'+proveedor]=list(set(
+        st.session_state.get('gestion_aplazadas_'+proveedor,[]))|{dni})
+    _limpiar_editor()
+
+
+def _retomar_nacimientos(proveedor):
+    st.session_state['gestion_aplazadas_'+proveedor]=[]
+    _limpiar_editor()
+
+
+def _salir_nacimientos(proveedor):
+    st.session_state['gestion_nacimientos_'+proveedor]=False
+
+
+def _recargar_ficha():
+    st.session_state['lecturas']={}
+    st.session_state.pop('gestion_original',None)
+    st.session_state['gestion_version']=st.session_state.get('gestion_version',0)+1
+
+
+def _guardar_ficha(proveedor,campos,original,*,avanzar=False):
+    try:
+        resultado=deportistas.guardar_en_proveedor(proveedor,campos,original)
+    except (deportistas.ValidacionError,deportistas.ConflictoError) as error:
+        st.session_state['gestion_error']=str(error)
+        return False
+    except ERRORES_CONEXION:
+        st.session_state['gestion_error']='No se pudo confirmar el guardado. Comprueba la conexión y busca el documento antes de reintentar; evita crear una ficha duplicada.'
+        return False
+    st.session_state['lecturas']={}
+    if original is not None and campos['fecha_nacimiento']!=original['fecha_nacimiento']:
+        st.session_state.pop('edad_revisada_'+proveedor,None)
+    st.session_state.pop('gestion_original',None)
+    st.session_state['gestion_version']=st.session_state.get('gestion_version',0)+1
+    if st.session_state.get('gestion_acceso_directo'):
+        st.session_state['gestion_acceso_directo']=(proveedor,resultado)
+    etiqueta='Supabase' if proveedor=='supabase' else 'Google Cloud SQL'
+    if avanzar:
+        st.session_state['gestion_nacimientos_guardados_'+proveedor]=st.session_state.get('gestion_nacimientos_guardados_'+proveedor,0)+1
+        st.session_state.pop('gestion_documento',None)
+        st.session_state['gestion_guardado']=f"Fecha de nacimiento de {campos['nombre']} {campos['apellidos']} guardada en {etiqueta}."
+    else:
+        st.session_state['gestion_guardado']=f'Ficha {resultado} guardada en {etiqueta}.'
+    return True
+
+
+def _guardar_nacimiento_actual(proveedor,clave,original):
+    # Los callbacks se ejecutan antes de la página: comprobar el permiso aquí.
+    from app import acceso
+    acceso.exigir_edicion()
+    campos={c:st.session_state['gestion_'+w+'_'+clave] for c,w in (
+        ('dni','dni'),('nombre','nombre'),('apellidos','apellidos'),
+        ('fecha_nacimiento','nacimiento'),('sexo','sexo'),('id_club','club'))}
+    if campos['fecha_nacimiento'] is None:
+        st.session_state['gestion_error']='Introduce una fecha completa o deja la ficha para después.'
+        return
+    _guardar_ficha(proveedor,campos,original,avanzar=True)
+
+
 def mensaje_guardado():
     mensaje = st.session_state.pop('calidad_guardado', None)
     if mensaje:
@@ -57,7 +136,8 @@ def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
         format_func=lambda c: 'Todos los clubes' if c is None else opciones_club[c], key=kclub)
     opciones = ['Todas las fichas', 'Sin fecha de nacimiento', 'Sin DNI', 'Ambos datos', 'Cualquier dato pendiente']
     dato = st.selectbox('Datos de la ficha', opciones,
-        index=opciones.index(guardados.get('dato', 'Todas las fichas')), key='gestion_filtro_dato_' + proveedor)
+        index=opciones.index(guardados.get('dato', 'Todas las fichas')), key='gestion_filtro_dato_' + proveedor,
+        disabled=bool(st.session_state.get('gestion_nacimientos_'+proveedor)))
     st.caption('Prioriza «Sin fecha de nacimiento» para completar los datos necesarios para estudiar la evolución por edad.')
     with st.form('gestion_busqueda'):
         busqueda = st.text_input('Buscar ficha por nombre o club', value=guardados.get('texto', ''), key='gestion_texto')
@@ -68,7 +148,16 @@ def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
         st.session_state.pop('gestion_original', None)
     texto = st.session_state.get('gestion_busqueda_aplicada', guardados.get('texto', ''))
     st.session_state['gestion_filtros_' + proveedor] = dict(fed=fed, club=club, dato=dato, texto=texto)
-    if fed is None and club is None and dato == 'Todas las fichas':
+    completando=bool(st.session_state.get('gestion_nacimientos_'+proveedor))
+    if completando:
+        contexto=(fed,club,texto)
+        if st.session_state.get('gestion_nacimientos_contexto_'+proveedor)!=contexto:
+            st.session_state['gestion_aplazadas_'+proveedor]=[]
+            st.session_state['gestion_nacimientos_contexto_'+proveedor]=contexto
+        aplazadas=tuple(sorted(st.session_state.get('gestion_aplazadas_'+proveedor,[])))
+        personas=lectura((proveedor,'gestion_nacimientos',texto,fed,club,aplazadas),
+            deportistas.buscar_para_gestion,motor,texto,fed,club,'Sin fecha de nacimiento',aplazadas)
+    elif fed is None and club is None and dato == 'Todas las fichas':
         personas = lectura((proveedor, 'buscar', (texto, None)), datos.buscar, motor, texto, None)
     else:
         personas = lectura((proveedor, 'gestion_fichas', texto, fed, club, dato),
@@ -77,7 +166,13 @@ def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
         st.warning('Se muestran las primeras 500 fichas que cumplen los filtros. Precisa la búsqueda.')
         personas = personas[:500]
     if not personas:
-        st.info('No se han encontrado fichas. Cambia la búsqueda o añade un deportista.')
+        if completando and aplazadas:
+            st.info('Las fichas restantes se han dejado para después. No se ha modificado su fecha.')
+            st.button('Revisar las fichas aplazadas',on_click=_retomar_nacimientos,args=(proveedor,),key='gestion_retomar_nacimientos')
+        elif completando:
+            st.success('No quedan fechas de nacimiento pendientes con estos filtros. Puedes elegir otro club o federación.')
+        else:
+            st.info('No se han encontrado fichas. Cambia la búsqueda o añade un deportista.')
         return []
     catalogo = {c['id_club']: c for c in clubes}
     nombres_fed = {f['id_federacion']: f['nombre'] for f in federaciones}
@@ -102,6 +197,12 @@ def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
 
 
 def mostrar(proveedor, motor, lectura):
+    pantalla=st.empty()
+    with pantalla.container():
+        _mostrar(proveedor,motor,lectura,pantalla)
+
+
+def _mostrar(proveedor,motor,lectura,pantalla):
     st.title("Gestión de deportistas")
     st.write("Añade regatistas o actualiza sus datos personales y su club.")
     etiqueta_proveedor = "Supabase" if proveedor == "supabase" else "Google Cloud SQL"
@@ -109,6 +210,7 @@ def mostrar(proveedor, motor, lectura):
     st.caption("Si aún no conoces el DNI, deja el documento vacío: se asignará un identificador provisional TEMP-. Después puedes sustituirlo por el DNI en Editar ficha, conservando el historial.")
     solicitud=st.session_state.pop('gestion_ficha_solicitada',None)
     if solicitud and solicitud[0]==proveedor:
+        _salir_nacimientos(proveedor)
         st.session_state['gestion_modo']='Editar ficha'
         st.session_state['gestion_acceso_directo']=solicitud
         st.session_state.pop('gestion_original',None)
@@ -116,13 +218,21 @@ def mostrar(proveedor, motor, lectura):
     mensaje = st.session_state.pop("gestion_guardado", None)
     if mensaje:
         st.success(mensaje)
+    error=st.session_state.pop('gestion_error',None)
+    if error:st.error(error)
     mensaje_guardado()
+    if st.session_state.get('gestion_nacimientos_'+proveedor):
+        st.button('Volver a la edición habitual',on_click=_salir_nacimientos,args=(proveedor,),key='gestion_salir_nacimientos')
+    else:
+        st.button('Completar fechas de nacimiento',on_click=_iniciar_nacimientos,args=(proveedor,),key='gestion_completar_nacimientos')
     duplicados.mostrar(proveedor, motor, lectura)
     clubes = lectura((proveedor, "clubes"), datos.cargar_clubes, motor)
     federaciones = lectura((proveedor, "federaciones"), datos.cargar_federaciones, motor)
     nombres_federacion = {f["id_federacion"]: f["nombre"] for f in federaciones}
     nombres_club = {c["id_club"]: f'{c["nombre"]} · {c["federacion"]}' for c in clubes}
     modo = st.radio("Operación", ["Añadir deportista", "Editar ficha"], index=1, horizontal=True, key="gestion_modo")
+    if modo!='Editar ficha':_salir_nacimientos(proveedor)
+    completando=bool(st.session_state.get('gestion_nacimientos_'+proveedor))
     original = None
     if modo == "Editar ficha":
         directo=st.session_state.get('gestion_acceso_directo')
@@ -140,15 +250,21 @@ def mostrar(proveedor, motor, lectura):
             personas = buscar_fichas(proveedor, motor, lectura, clubes, federaciones)
             if not personas:
                 return
+            if completando:
+                aplazadas=set(st.session_state.get('gestion_aplazadas_'+proveedor,[]))
+                personas=[p for p in personas if p.get('fecha_nacimiento') is None and p['dni'] not in aplazadas]
+                if not personas:
+                    st.info('Las fichas restantes de este grupo se han dejado para después. No se ha modificado su fecha.')
+                    st.button('Revisar las fichas aplazadas',on_click=_retomar_nacimientos,args=(proveedor,),key='gestion_retomar_nacimientos')
+                    return
+                st.caption(f"{len(personas)} fichas pendientes de revisar en el listado · {st.session_state.get('gestion_nacimientos_guardados_'+proveedor,0)} fechas guardadas en esta sesión de trabajo.")
             mapa = {p["dni"]: p for p in personas}
             if st.session_state.get("gestion_documento") not in mapa:
                 st.session_state.pop("gestion_documento", None)
             dni = st.selectbox("Ficha que deseas editar", list(mapa), key="gestion_documento",
                                format_func=lambda d: f'{mapa[d]["nombre"]} {mapa[d]["apellidos"]} · {d}')
         clave_original = (proveedor, dni)
-        if st.button("Recargar ficha"):
-            st.session_state.pop("gestion_original", None)
-            st.session_state["gestion_version"] = st.session_state.get("gestion_version", 0) + 1
+        st.button("Recargar ficha",on_click=_recargar_ficha)
         guardado = st.session_state.get("gestion_original")
         if guardado is None or guardado[0] != clave_original:
             original = cargar_original(motor, dni)
@@ -158,7 +274,9 @@ def mostrar(proveedor, motor, lectura):
             st.session_state["gestion_original"] = (clave_original, original)
         else:
             original = guardado[1]
-        if directo:st.subheader(original['nombre']+' '+original['apellidos'])
+        if directo or completando:st.subheader(original['nombre']+' '+original['apellidos'])
+        if completando:
+            st.caption(nombres_club.get(original['id_club'],'Sin club'))
     else:
         st.session_state.pop('gestion_acceso_directo',None)
     base = original or {"dni": "", "nombre": "", "apellidos": "", "fecha_nacimiento": None, "sexo": None, "id_club": None}
@@ -170,60 +288,59 @@ def mostrar(proveedor, motor, lectura):
     # Widgets normales: cambiar de federación actualiza los clubes al instante
     # y conserva el resto del borrador. La escritura sigue ligada al botón.
     with st.container(border=True):
-        a, b = st.columns(2)
-        documento = a.text_input("DNI / documento", value=base["dni"], max_chars=20, key="gestion_dni_" + clave,
+        nacimiento = st.date_input('Fecha de nacimiento' if completando else "Fecha de nacimiento (opcional)", value=base["fecha_nacimiento"],
+            min_value=date(1900, 1, 1), max_value=date.today(), format="DD/MM/YYYY", key="gestion_nacimiento_" + clave)
+        if completando:
+            st.caption('Introduce la fecha completa que hayas confirmado. Si no la conoces, deja la ficha para después; no se asigna ninguna fecha por defecto.')
+            if nacimiento is not None:
+                from services.edad_clases import limite_edad
+                optimist=limite_edad('Optimist',nacimiento).strftime('%d/%m/%Y')
+                ilca=limite_edad('ILCA 4',nacimiento).strftime('%d/%m/%Y')
+                st.caption(f'Límites por edad: Optimist hasta {optimist}; ILCA 4 hasta {ilca}. Al guardar se revisarán los cierres de sus unidades, si corresponde.')
+            st.button('Dejar para después',on_click=_aplazar_nacimiento,args=(proveedor,base['dni']),key='gestion_aplazar_nacimiento')
+        detalle=st.expander('Otros datos de la ficha',expanded=not completando)
+        with detalle:
+            a, b = st.columns(2)
+            documento = a.text_input("DNI / documento", value=base["dni"], max_chars=20, key="gestion_dni_" + clave,
                                  help="Opcional al crear: vacío genera un identificador provisional. Al editar, conserva el identificador o escribe el DNI conocido.")
-        nombre = b.text_input("Nombre *", value=base["nombre"], max_chars=100, key="gestion_nombre_" + clave)
-        apellidos = st.text_input("Apellidos *", value=base["apellidos"], max_chars=150, key="gestion_apellidos_" + clave)
-        a, b = st.columns(2)
-        nacimiento = a.date_input("Fecha de nacimiento (opcional)", value=base["fecha_nacimiento"],
-                                 min_value=date(1900, 1, 1), max_value=date.today(), format="DD/MM/YYYY", key="gestion_nacimiento_" + clave)
-        sexos = [None, "Femenino", "Masculino"]
-        sexo = b.selectbox("Sexo", sexos, index=sexos.index(base["sexo"]), format_func=lambda s: s or "Sin registrar", key="gestion_sexo_" + clave)
-        federacion_original = next(
-            (c["id_federacion"] for c in clubes if c["id_club"] == base["id_club"]), None
-        )
-        opciones_federacion = [None] + list(nombres_federacion)
-        federacion = st.selectbox(
-            "Federación", opciones_federacion,
-            index=opciones_federacion.index(federacion_original),
-            format_func=lambda f: "Todas las federaciones" if f is None else nombres_federacion[f],
-            key="gestion_federacion_" + clave,
-        )
-        filtrados = [c for c in clubes if federacion is None or c["id_federacion"] == federacion]
-        opciones = [None] + [c["id_club"] for c in filtrados]
-        club_inicial = base["id_club"] if base["id_club"] in opciones else None
-        club = st.selectbox(
-            "Club", opciones, index=opciones.index(club_inicial),
-            format_func=lambda c: "Sin club" if c is None else nombres_club[c],
-            key="gestion_club_" + clave,
-        )
-        if federacion is not None and not filtrados:
-            st.info("No hay clubes registrados en esta federación.")
-        st.caption("Si eliges Sin club, el deportista no quedará vinculado a ninguna federación.")
-        st.caption("* Campos obligatorios. Comprueba los datos antes de guardar.")
-        guardar = st.button("Guardar cambios" if original else "Crear deportista", type="primary", key="gestion_guardar_" + clave)
+            nombre = b.text_input("Nombre *", value=base["nombre"], max_chars=100, key="gestion_nombre_" + clave)
+            apellidos = st.text_input("Apellidos *", value=base["apellidos"], max_chars=150, key="gestion_apellidos_" + clave)
+            sexos = [None, "Femenino", "Masculino"]
+            sexo = st.selectbox("Sexo", sexos, index=sexos.index(base["sexo"]), format_func=lambda s: s or "Sin registrar", key="gestion_sexo_" + clave)
+            federacion_original = next(
+                (c["id_federacion"] for c in clubes if c["id_club"] == base["id_club"]), None
+            )
+            opciones_federacion = [None] + list(nombres_federacion)
+            federacion = st.selectbox(
+                "Federación", opciones_federacion,
+                index=opciones_federacion.index(federacion_original),
+                format_func=lambda f: "Todas las federaciones" if f is None else nombres_federacion[f],
+                key="gestion_federacion_" + clave,
+            )
+            filtrados = [c for c in clubes if federacion is None or c["id_federacion"] == federacion]
+            opciones = [None] + [c["id_club"] for c in filtrados]
+            club_inicial = base["id_club"] if base["id_club"] in opciones else None
+            club = st.selectbox(
+                "Club", opciones, index=opciones.index(club_inicial),
+                format_func=lambda c: "Sin club" if c is None else nombres_club[c],
+                key="gestion_club_" + clave,
+            )
+            if federacion is not None and not filtrados:
+                st.info("No hay clubes registrados en esta federación.")
+            st.caption("Si eliges Sin club, el deportista no quedará vinculado a ninguna federación.")
+            st.caption("* Campos obligatorios. Comprueba los datos antes de guardar.")
+        if completando:
+            st.button('Guardar y siguiente',type='primary',key='gestion_guardar_'+clave,
+                disabled=nacimiento is None,on_click=_guardar_nacimiento_actual,args=(proveedor,clave,original))
+            return
+        guardar = st.button("Guardar cambios" if original else "Crear deportista",type="primary",key="gestion_guardar_" + clave)
     if not guardar:
         return
     campos = dict(dni=documento, nombre=nombre, apellidos=apellidos,
                   fecha_nacimiento=nacimiento, sexo=sexo, id_club=club)
-    try:
-        with st.spinner("Guardando ficha…"):
-            resultado = deportistas.guardar_en_proveedor(proveedor, campos, original)
-    except (deportistas.ValidacionError, deportistas.ConflictoError) as error:
-        st.error(str(error))
-        return
-    except ERRORES_CONEXION:
-        st.error("No se pudo confirmar el guardado. Comprueba la conexión y busca el documento antes de reintentar; evita crear una ficha duplicada.")
-        return
-    st.session_state["lecturas"] = {}
-    if original is not None and nacimiento!=original['fecha_nacimiento']:
-        # El siguiente rerun vuelve a comprobar los límites aunque ya se
-        # hubieran revisado hoy en esta sesión.
-        st.session_state.pop('edad_revisada_'+proveedor,None)
-    st.session_state.pop("gestion_original", None)
-    if st.session_state.get('gestion_acceso_directo'):
-        st.session_state['gestion_acceso_directo']=(proveedor,resultado)
-    st.session_state["gestion_version"] = version + 1
-    st.session_state["gestion_guardado"] = f"Ficha {resultado} guardada en {etiqueta_proveedor}."
+    with st.spinner('Guardando ficha…'):
+        if not _guardar_ficha(proveedor,campos,original):
+            st.error(st.session_state.pop('gestion_error'))
+            return
+    pantalla.empty()
     st.rerun()
