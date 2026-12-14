@@ -5,17 +5,18 @@ son responsables de validar, bloquear la importación y confirmar o revertir cam
 Importar este módulo no carga credenciales ni abre conexiones.
 """
 from sqlalchemy import JSON, Boolean, Date, DateTime, Numeric, bindparam, text
+from datetime import date
 
 
 _CAMPOS = {
-    "importacion_clasificacion": (
+    "documento_clasificacion": (
         "tipo_fuente", "nombre_archivo", "url_origen", "referencia_documento",
         "huella_documento", "nombre_competicion_propuesto", "fecha_inicio_propuesta",
         "fecha_fin_propuesta", "localidad_propuesta", "nivel", "id_clase",
         "tipo_clasificacion", "fecha_actualizacion_fuente", "mapeo_columnas",
         "criterio_inclusion", "observaciones", "id_competicion",
     ),
-    "fila_clasificacion_importada": (
+    "fila_clasificacion": (
         "id_importacion", "numero_fila", "pagina_origen", "datos_originales",
         "numero_vela_original", "codigo_pais_vela", "posicion_general", "puntos",
         "categoria_original", "posicion_categoria", "cumple_criterio",
@@ -33,15 +34,25 @@ _CAMPOS = {
     "alias_club": ("texto_alias", "texto_normalizado", "id_club", "contexto_fuente"),
 }
 _CLAVES = {
-    "importacion_clasificacion": "id_importacion",
-    "fila_clasificacion_importada": "id_fila",
+    "documento_clasificacion": "id_importacion",
+    "fila_clasificacion": "id_fila",
     "participante_importado": "id_participante_importado",
     "coincidencia_propuesta": "dni_deportista",
     "alias_club": "id_alias",
 }
-CAMPOS_IMPORTACION = _CAMPOS["importacion_clasificacion"]
-CAMPOS_FILA = _CAMPOS["fila_clasificacion_importada"]
+CAMPOS_IMPORTACION = _CAMPOS["documento_clasificacion"]
+CAMPOS_FILA = _CAMPOS["fila_clasificacion"]
 _JSON = {"mapeo_columnas", "criterio_inclusion", "datos_originales"}
+_PROPUESTA = ('nombre_competicion_propuesto','fecha_inicio_propuesta','fecha_fin_propuesta','localidad_propuesta')
+
+
+def _campos_documento(campos):
+    """La API conserva el formulario; el almacenamiento separa borrador y regata."""
+    salida={k:v for k,v in campos.items() if k not in _PROPUESTA}
+    salida['datos_regata_propuestos']={} if campos.get('id_competicion') else {
+        k:(v.isoformat() if isinstance(v,date) else v) for k,v in campos.items()
+        if k in _PROPUESTA and v is not None}
+    return salida
 
 
 def insertar(conexion, tabla, datos):
@@ -50,11 +61,14 @@ def insertar(conexion, tabla, datos):
     if set(datos) - set(permitidos):
         raise ValueError("La inserción contiene columnas no admitidas.")
     campos = [c for c in permitidos if c in datos]
+    if tabla=='documento_clasificacion':
+        datos=_campos_documento(datos)
+        campos=[c for c in campos if c not in _PROPUESTA]+['datos_regata_propuestos']
     sentencia = text(
         "INSERT INTO public." + tabla + " (" + ", ".join(campos) + ") VALUES ("
         + ", ".join(":" + c for c in campos) + ") RETURNING " + _CLAVES[tabla]
     )
-    for campo in _JSON.intersection(campos):
+    for campo in (_JSON | {'datos_regata_propuestos'}).intersection(campos):
         sentencia = sentencia.bindparams(bindparam(campo, type_=JSON(none_as_null=True)))
     for campo in ('puntos', 'indice_similitud'):
         if campo in campos:
@@ -69,30 +83,41 @@ def insertar(conexion, tabla, datos):
 
 def obtener_importacion(conexion, identificador, bloquear=False):
     sql = """
-        SELECT i.*, cl.nombre AS nombre_clase, cl.numero_tripulantes
-        FROM public.importacion_clasificacion i
+        SELECT i.*, cl.nombre AS nombre_clase, cl.numero_tripulantes,
+            co.nombre nombre_confirmado,co.fecha_inicio inicio_confirmado,
+            co.fecha_fin fin_confirmado,co.localidad localidad_confirmada
+        FROM public.documento_clasificacion i
         JOIN public.clase cl ON cl.id_clase=i.id_clase
+        LEFT JOIN public.competicion co ON co.id_competicion=i.id_competicion
         WHERE i.id_importacion=:id
     """
     if bloquear:
         sql += " FOR UPDATE OF i"
     sentencia = text(sql).columns(
         mapeo_columnas=JSON(), criterio_inclusion=JSON(),
-        fecha_inicio_propuesta=Date(), fecha_fin_propuesta=Date(),
+        datos_regata_propuestos=JSON(),inicio_confirmado=Date(),fin_confirmado=Date(),
         creado_en=DateTime(timezone=True), actualizado_en=DateTime(timezone=True),
         fecha_actualizacion_fuente=DateTime(timezone=True),
     )
     fila = conexion.execute(sentencia, {"id": identificador}).mappings().first()
-    return dict(fila) if fila else None
+    if not fila:return None
+    salida=dict(fila)
+    propuesta=salida.pop('datos_regata_propuestos') or {}
+    for campo,confirmado in zip(_PROPUESTA,('nombre_confirmado','inicio_confirmado','fin_confirmado','localidad_confirmada')):
+        valor=salida.pop(confirmado)
+        salida[campo]=valor if salida['id_competicion'] else propuesta.get(campo)
+    for campo in ('fecha_inicio_propuesta','fecha_fin_propuesta'):
+        if isinstance(salida[campo],str):salida[campo]=date.fromisoformat(salida[campo])
+    return salida
 
 
 def listar_importaciones(conexion, limite=50, desplazamiento=0):
     return [dict(r) for r in conexion.execute(text("""
         SELECT i.id_importacion, i.nombre_archivo, i.url_origen, i.estado, i.nivel,
                i.id_clase, cl.nombre AS nombre_clase, i.creado_en, i.actualizado_en,
-               (SELECT COUNT(*) FROM public.fila_clasificacion_importada f
+               (SELECT COUNT(*) FROM public.fila_clasificacion f
                 WHERE f.id_importacion=i.id_importacion) AS total_filas
-        FROM public.importacion_clasificacion i
+        FROM public.documento_clasificacion i
         JOIN public.clase cl ON cl.id_clase=i.id_clase
         ORDER BY i.creado_en DESC, i.id_importacion DESC
         LIMIT :limite OFFSET :desplazamiento
@@ -102,7 +127,7 @@ def listar_importaciones(conexion, limite=50, desplazamiento=0):
 
 def listar_filas(conexion, identificador):
     return [dict(r) for r in conexion.execute(text("""
-        SELECT * FROM public.fila_clasificacion_importada
+        SELECT * FROM public.fila_clasificacion
         WHERE id_importacion=:id ORDER BY numero_fila, id_fila
     """).columns(datos_originales=JSON(), cumple_criterio=Boolean(), puntos=Numeric(10, 2)), {"id": identificador}).mappings()]
 
@@ -111,7 +136,7 @@ def listar_participantes(conexion, identificador):
     return [dict(r) for r in conexion.execute(text("""
         SELECT p.*, fa.nombre AS federacion_club_identificado
         FROM public.participante_importado p
-        JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
+        JOIN public.fila_clasificacion f ON f.id_fila=p.id_fila
         LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
         LEFT JOIN public.federacion fa ON fa.id_federacion=c.id_federacion
         WHERE f.id_importacion=:id
@@ -125,7 +150,7 @@ def listar_coincidencias(conexion, identificador):
         SELECT c.* FROM public.coincidencia_propuesta c
         JOIN public.participante_importado p
           ON p.id_participante_importado=c.id_participante_importado
-        JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
+        JOIN public.fila_clasificacion f ON f.id_fila=p.id_fila
         WHERE f.id_importacion=:id
         ORDER BY c.id_participante_importado, c.indice_similitud DESC NULLS LAST,
                  c.dni_deportista
@@ -138,8 +163,8 @@ def contexto_participante(conexion, identificador):
                f.numero_vela_original,i.huella_documento,
                f.estado AS estado_fila, fa.nombre AS federacion_club_identificado
         FROM public.participante_importado p
-        JOIN public.fila_clasificacion_importada f ON f.id_fila=p.id_fila
-        JOIN public.importacion_clasificacion i ON i.id_importacion=f.id_importacion
+        JOIN public.fila_clasificacion f ON f.id_fila=p.id_fila
+        JOIN public.documento_clasificacion i ON i.id_importacion=f.id_importacion
         LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
         LEFT JOIN public.federacion fa ON fa.id_federacion=c.id_federacion
         WHERE p.id_participante_importado=:id
@@ -173,7 +198,7 @@ def existe_club(conexion, identificador):
 
 def marcar_en_revision(conexion, identificador):
     conexion.execute(text("""
-        UPDATE public.importacion_clasificacion
+        UPDATE public.documento_clasificacion
         SET estado=CASE WHEN estado='parcialmente_importada'
                        THEN estado ELSE 'en_revision' END
         WHERE id_importacion=:id
@@ -202,15 +227,24 @@ def confirmar_identidad(conexion, participante, dni):
 def actualizar_importacion(conexion, identificador, campos):
     if set(campos) != set(CAMPOS_IMPORTACION):
         raise ValueError("Se requieren los campos completos de la importación.")
-    sentencia = text("UPDATE public.importacion_clasificacion SET " + ", ".join(
-        campo + '=:' + campo for campo in CAMPOS_IMPORTACION
+    campos=_campos_documento(campos)
+    sentencia = text("UPDATE public.documento_clasificacion SET " + ", ".join(
+        campo + '=:' + campo for campo in campos
     ) + " WHERE id_importacion=:id")
-    for campo in _JSON.intersection(campos):
+    for campo in (_JSON | {'datos_regata_propuestos'}).intersection(campos):
         sentencia = sentencia.bindparams(bindparam(campo, type_=JSON(none_as_null=True)))
-    for campo in ('fecha_inicio_propuesta', 'fecha_fin_propuesta'):
-        sentencia = sentencia.bindparams(bindparam(campo, type_=Date()))
     sentencia = sentencia.bindparams(bindparam('fecha_actualizacion_fuente', type_=DateTime(timezone=True)))
     conexion.execute(sentencia, dict(campos, id=identificador))
+
+
+def guardar_datos_regata(conexion,identificador,campos,competicion=None):
+    documento=obtener_importacion(conexion,identificador,bloquear=True)
+    valores={k:documento.get(k) for k in CAMPOS_IMPORTACION}
+    valores.update(nombre_competicion_propuesto=campos['nombre'],fecha_inicio_propuesta=campos['fecha_inicio'],
+        fecha_fin_propuesta=campos['fecha_fin'],localidad_propuesta=campos['localidad'],
+        tipo_clasificacion=campos['tipo_clasificacion'])
+    if competicion is not None:valores['id_competicion']=competicion
+    actualizar_importacion(conexion,identificador,valores)
 
 
 def fichas_revision(conexion):
@@ -293,7 +327,7 @@ def guardar_sugerencia(conexion, participante, dni, indice, motivos):
 
 
 def fila_revision(conexion, identificador):
-    r = conexion.execute(text('SELECT * FROM public.fila_clasificacion_importada WHERE id_fila=:id'),
+    r = conexion.execute(text('SELECT * FROM public.fila_clasificacion WHERE id_fila=:id'),
                          {'id': identificador}).mappings().first()
     return dict(r) if r else None
 
@@ -307,7 +341,7 @@ def miembros_revision(conexion, identificador):
 
 def estado_fila_revision(conexion, identificador, estado, incidencias):
     conexion.execute(text("""
-        UPDATE public.fila_clasificacion_importada
+        UPDATE public.fila_clasificacion
         SET estado=:estado,incidencias=:incidencias WHERE id_fila=:id
     """), {'id': identificador, 'estado': estado, 'incidencias': incidencias})
 
@@ -405,7 +439,7 @@ def guardar_resultados_lote(conexion, nuevos, confirmadas):
         valores, parametros = valores_lote(confirmadas[desde:desde+200],
             ('id', 'unidad', 'co'), ('INTEGER', 'INTEGER', 'INTEGER'))
         conexion.execute(text('WITH confirmadas(id,unidad,co) AS (VALUES ' + valores + ''')
-            UPDATE public.fila_clasificacion_importada SET estado='importada',
+            UPDATE public.fila_clasificacion SET estado='importada',
                 id_unidad_confirmada=(SELECT unidad FROM confirmadas WHERE id=id_fila),
                 id_competicion_confirmada=(SELECT co FROM confirmadas WHERE id=id_fila),
                 incidencias=NULL WHERE id_fila IN (SELECT id FROM confirmadas)'''), parametros)
@@ -435,7 +469,7 @@ def estados_filas_lote(conexion, filas):
     for desde in range(0,len(filas),200):
         valores,parametros = valores_lote(filas[desde:desde+200],('id','estado','incidencias'),('INTEGER','VARCHAR(40)','TEXT'))
         conexion.execute(text('WITH cambios(id,estado,incidencias) AS (VALUES '+valores+''')
-            UPDATE public.fila_clasificacion_importada SET
+            UPDATE public.fila_clasificacion SET
             estado=(SELECT estado FROM cambios WHERE id=id_fila),
             incidencias=(SELECT incidencias FROM cambios WHERE id=id_fila)
             WHERE id_fila IN (SELECT id FROM cambios)'''),parametros)

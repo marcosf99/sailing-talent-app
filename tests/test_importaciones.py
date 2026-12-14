@@ -158,7 +158,7 @@ class PersistenciaImportaciones(unittest.TestCase):
                            participantes=[{'nombre_original': 'Ana Pérez', 'club_original': 'Club A'}])]
 
     def contar(self, tabla):
-        permitidas = {'importacion_clasificacion', 'fila_clasificacion_importada', 'participante_importado',
+        permitidas = {'documento_clasificacion', 'fila_clasificacion', 'participante_importado',
                       'coincidencia_propuesta', 'alias_club', 'deportista', 'participa_en', 'unidad_competitiva'}
         assert tabla in permitidas
         with self.engine.connect() as c:
@@ -264,7 +264,7 @@ class PersistenciaImportaciones(unittest.TestCase):
                 'participantes': [{'nombre_original': 'Luis', 'id_club_identificado': 999}]}
         with self.assertRaises(ConflictoError):
             self.crear(filas=[self.filas[0], mala])
-        for tabla in ['importacion_clasificacion', 'fila_clasificacion_importada', 'participante_importado']:
+        for tabla in ['documento_clasificacion', 'fila_clasificacion', 'participante_importado']:
             self.assertEqual(self.contar(tabla), 0)
 
     def test_fallo_de_guardado_conserva_borrador_previo(self):
@@ -281,7 +281,7 @@ class PersistenciaImportaciones(unittest.TestCase):
         ident = self.crear()
         with self.assertRaises(ConflictoError):
             s.guardar_filas(self.engine, ident, self.filas)
-        self.assertEqual(self.contar('fila_clasificacion_importada'), 1)
+        self.assertEqual(self.contar('fila_clasificacion'), 1)
 
     def test_propuestas_no_confirman_y_usuario_vincula(self):
         ident = self.crear()
@@ -334,7 +334,7 @@ class PersistenciaImportaciones(unittest.TestCase):
     def test_estado_final_no_admite_edicion(self):
         ident = self.crear()
         with self.engine.begin() as c:
-            c.execute(text("UPDATE importacion_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': ident})
+            c.execute(text("UPDATE documento_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': ident})
         with self.assertRaises(ConflictoError):
             s.vincular_participante(self.engine, self.participante(ident), 'D1')
 
@@ -375,7 +375,7 @@ class PersistenciaImportaciones(unittest.TestCase):
         for extra in [{'id_clase': 999}, {'id_clase': 2, 'id_competicion': 1}, {'id_competicion': 1, 'nivel': 'Autonomico'}]:
             with self.assertRaises(ValidacionError):
                 self.crear(campos={**self.campos, **extra})
-        self.assertEqual(self.contar('importacion_clasificacion'), 0)
+        self.assertEqual(self.contar('documento_clasificacion'), 0)
 
     def test_metadatos_no_validos(self):
         for extra in [{'huella_documento': 'abc'}, {'id_clase': True}, {'tipo_fuente': 'csv'},

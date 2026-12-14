@@ -13,7 +13,7 @@ def migrar(engine, *, aplicar=False, carpeta=None):
     """Actualizar cada referencia solo después de confirmar su copia remota."""
     with engine.connect() as c:
         filas = list(c.execute(text('''SELECT id_importacion,referencia_documento,huella_documento
-            FROM public.importacion_clasificacion WHERE tipo_fuente='pdf'
+            FROM public.documento_clasificacion WHERE tipo_fuente='pdf'
             ORDER BY id_importacion''')).mappings())
     almacen = AlmacenSupabase() if aplicar else None
     salida = dict(comprobados=0,actualizados=0,remotos=0,incidencias=[])
@@ -30,7 +30,7 @@ def migrar(engine, *, aplicar=False, carpeta=None):
                 subidos[f['huella_documento']] = almacen.guardar(contenido)
             referencia = subidos[f['huella_documento']]
             with engine.begin() as c:
-                resultado = c.execute(text('''UPDATE public.importacion_clasificacion
+                resultado = c.execute(text('''UPDATE public.documento_clasificacion
                     SET referencia_documento=:remota WHERE id_importacion=:id
                     AND referencia_documento=:anterior AND huella_documento=:huella'''),
                     dict(remota=referencia,id=f['id_importacion'],anterior=f['referencia_documento'],huella=f['huella_documento']))

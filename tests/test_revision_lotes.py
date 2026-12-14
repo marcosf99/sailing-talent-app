@@ -123,7 +123,7 @@ class RevisionLotes(unittest.TestCase):
         self.assertEqual(len(r['propuestas']),1)
         self.assertEqual(len(r['grupos_club'][0]['participantes']),1)
         with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE fila_clasificacion_importada SET cumple_criterio=0,estado='excluida' WHERE numero_fila=2")
+            c.exec_driver_sql("UPDATE fila_clasificacion SET cumple_criterio=0,estado='excluida' WHERE numero_fila=2")
         self.assertEqual(self.resumen()['propuestas'],[])
         self.assertEqual(self.resumen()['grupos_club'],[])
 
@@ -180,7 +180,7 @@ class RevisionLotes(unittest.TestCase):
     def preparar_altas(self, nombres=('Zacarías Velázquez Taboada','Úrsula Abad Montoro')):
         with self.engine.begin() as c:
             for numero,nombre in enumerate(nombres,1):
-                c.execute(text('UPDATE participante_importado SET nombre_original=:n,id_club_identificado=1 WHERE id_fila IN (SELECT id_fila FROM fila_clasificacion_importada WHERE id_importacion=:i AND numero_fila=:f)'),
+                c.execute(text('UPDATE participante_importado SET nombre_original=:n,id_club_identificado=1 WHERE id_fila IN (SELECT id_fila FROM fila_clasificacion WHERE id_importacion=:i AND numero_fila=:f)'),
                           {'n':nombre,'i':self.ident,'f':numero})
         r=self.resumen()
         decisiones=[]
@@ -270,7 +270,7 @@ class RevisionLotes(unittest.TestCase):
         r, decisiones = self.preparar_altas()
         with self.engine.begin() as c:
             c.exec_driver_sql('UPDATE clase SET numero_tripulantes=2 WHERE id_clase=1')
-            filas = c.exec_driver_sql('SELECT id_fila FROM fila_clasificacion_importada ORDER BY id_fila').scalars().all()
+            filas = c.exec_driver_sql('SELECT id_fila FROM fila_clasificacion ORDER BY id_fila').scalars().all()
             c.execute(text('UPDATE participante_importado SET id_fila=:f,orden_en_tripulacion=2 WHERE id_fila=:otra'),
                       {'f':filas[0], 'otra':filas[1]})
         r = self.resumen()
@@ -354,7 +354,7 @@ class RevisionLotes(unittest.TestCase):
     def test_lote_con_puntuacion_ausente_no_se_trata_como_pareja_pendiente(self):
         ident,campos,r,decisiones=self.preparar_dobles_mixtos()
         with self.engine.begin() as c:
-            c.execute(text('UPDATE fila_clasificacion_importada SET puntos=NULL WHERE id_importacion=:i AND numero_fila=2'),{'i':ident})
+            c.execute(text('UPDATE fila_clasificacion SET puntos=NULL WHERE id_importacion=:i AND numero_fila=2'),{'i':ident})
         r=self.resumen(ident);decisiones=self.decisiones(r,roles=['Patron','Tripulante','Patron','Tripulante'])
         with self.assertRaisesRegex(ValidacionError,'Puesto 2:.*puntuación'):
             s.confirmar_vinculos(self.engine,ident,decisiones,r['version'],confirmar=True,datos_resultado=campos)
@@ -468,7 +468,7 @@ class RevisionLotes(unittest.TestCase):
 
     def test_nacimiento_incompatible_revierte_vinculaciones_anteriores(self):
         with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE importacion_clasificacion SET fecha_inicio_propuesta='2026-10-01' WHERE id_importacion=1")
+            c.exec_driver_sql("UPDATE documento_clasificacion SET datos_regata_propuestos='{\"fecha_inicio_propuesta\":\"2026-10-01\"}' WHERE id_importacion=1")
             c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2026-10-05' WHERE dni='D2'")
         r=self.resumen()
         with self.assertRaises(ValidacionError):
@@ -477,6 +477,6 @@ class RevisionLotes(unittest.TestCase):
 
     def test_importacion_cerrada_no_admite_lotes(self):
         r=self.resumen()
-        with self.engine.begin() as c:c.exec_driver_sql("UPDATE importacion_clasificacion SET estado='cancelada'")
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE documento_clasificacion SET estado='cancelada'")
         with self.assertRaises(ConflictoError):
             s.confirmar_vinculos(self.engine,self.ident,self.decisiones(r),r['version'],confirmar=True)

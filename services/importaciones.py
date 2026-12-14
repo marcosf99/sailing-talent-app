@@ -329,7 +329,7 @@ def _guardar_filas(conexion, imp, filas):
                 if len(opciones) == 1:
                     p['id_club_identificado'] = next(iter(opciones))
         fila = dict(item['fila'], id_importacion=imp['id_importacion'])
-        id_fila = datos.insertar(conexion, 'fila_clasificacion_importada', fila)
+        id_fila = datos.insertar(conexion, 'fila_clasificacion', fila)
         for participante in item['participantes']:
             datos.insertar(conexion, 'participante_importado', dict(participante, id_fila=id_fila))
     datos.marcar_en_revision(conexion, imp['id_importacion'])
@@ -342,7 +342,7 @@ def crear_borrador(engine, campos, filas=None):
     try:
         with engine.begin() as conexion:
             clase = _referencias(conexion, campos)
-            identificador = datos.insertar(conexion, 'importacion_clasificacion', campos)
+            identificador = datos.insertar(conexion, 'documento_clasificacion', campos)
             if filas is not None:
                 _guardar_filas(conexion, {**campos, **clase, 'id_importacion': identificador}, filas)
     except IntegrityError:

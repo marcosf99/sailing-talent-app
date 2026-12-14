@@ -76,7 +76,7 @@ class MigrarDocumentos(unittest.TestCase):
     def test_modificacion_concurrente_no_se_sobrescribe(self):
         def subir(contenido):
             with self.db.engine.begin() as c:
-                c.execute(text('UPDATE importacion_clasificacion SET referencia_documento=:ref WHERE id_importacion=:id'),
+                c.execute(text('UPDATE documento_clasificacion SET referencia_documento=:ref WHERE id_importacion=:id'),
                     dict(ref='otra-referencia',id=self.ident))
             return self.remota
         with patch.object(s,'AlmacenSupabase') as almacen:

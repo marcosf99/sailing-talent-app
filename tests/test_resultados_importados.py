@@ -30,7 +30,7 @@ class ResultadosImportados(unittest.TestCase):
     def test_borrador_antiguo_no_incorpora_resultado_extranjero(self):
         self.confirmar()
         with self.engine.begin() as c:
-            c.execute(text("UPDATE fila_clasificacion_importada SET numero_vela_original='BRA 123',cumple_criterio=TRUE WHERE id_importacion=:id"),{'id':self.ident})
+            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='BRA 123',cumple_criterio=TRUE WHERE id_importacion=:id"),{'id':self.ident})
         with self.assertRaisesRegex(ValidacionError, 'ESP'):
             self.aplicar()
         self.assertEqual(self.db.contar('participa_en'), 0)
@@ -171,7 +171,7 @@ class ResultadosImportados(unittest.TestCase):
     def test_fallo_tardio_revierte_resultados_y_vinculos_pero_conserva_altas(self):
         self.confirmar()
         with self.engine.begin() as c:
-            c.exec_driver_sql("""CREATE TRIGGER fallo BEFORE UPDATE ON fila_clasificacion_importada
+            c.exec_driver_sql("""CREATE TRIGGER fallo BEFORE UPDATE ON fila_clasificacion
                               WHEN NEW.estado='importada' BEGIN SELECT RAISE(ABORT,'fallo'); END""")
         with self.assertRaises(ConflictoError): self.aplicar()
         for tabla in ('unidad_competitiva', 'forma_parte', 'participa_en'):
@@ -194,7 +194,7 @@ class ResultadosImportados(unittest.TestCase):
             with self.subTest(cambio=cambio), self.assertRaises(ValidacionError):
                 self.aplicar(campos={**self.campos, **cambio})
         with self.engine.begin() as c:
-            c.execute(text("UPDATE importacion_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': self.ident})
+            c.execute(text("UPDATE documento_clasificacion SET estado='cancelada' WHERE id_importacion=:id"), {'id': self.ident})
         with self.assertRaises(ConflictoError): self.aplicar()
 
     def test_equipo_doble_solo_con_ambos_confirmados_y_roles(self):
@@ -456,7 +456,7 @@ class ResultadosImportados(unittest.TestCase):
     def test_ilca4_importacion_rechaza_ano_18_y_acepta_ano_17(self):
         with self.engine.begin() as c:
             c.exec_driver_sql("INSERT INTO clase(id_clase,nombre,numero_tripulantes,es_olimpica) VALUES (3,'ILCA 4',1,0)")
-            c.execute(text('UPDATE importacion_clasificacion SET id_clase=3 WHERE id_importacion=:id'),{'id':self.ident})
+            c.execute(text('UPDATE documento_clasificacion SET id_clase=3 WHERE id_importacion=:id'),{'id':self.ident})
             c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2008-12-31' WHERE dni='D1'")
         self.confirmar()
         with self.assertRaisesRegex(ValidacionError,'ILCA 4.*17'):self.aplicar()
