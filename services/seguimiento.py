@@ -6,7 +6,7 @@ from database import queries
 
 def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                      clase=None, nacimiento='Todos', anio_min=None, anio_max=None,
-                     nivel=None, limite=501, clases=(), solo_activas=False,
+                     nivel=None, sexo=None, limite=501, clases=(), solo_activas=False,
                      desde_resultados=None, orden='Resultados ponderados'):
     fecha = queries._fecha(fecha)
     parametros = dict(busqueda=queries._patron(busqueda), fecha=fecha,
@@ -17,6 +17,12 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         if type(id_club) is not int or id_club <= 0:
             raise ValueError('Selecciona un club válido.')
         condiciones.append('d.id_club=:club'); parametros['club']=id_club
+    if sexo not in (None, 'Femenino', 'Masculino', 'Sin registrar'):
+        raise ValueError('Selecciona un filtro de sexo válido.')
+    if sexo == 'Sin registrar':
+        condiciones.append('d.sexo IS NULL')
+    elif sexo is not None:
+        condiciones.append('d.sexo=:sexo'); parametros['sexo']=sexo
     if not isinstance(clases,(list,tuple)) or any(not isinstance(v,str) or not v.strip() for v in clases):
         raise ValueError('Selecciona clases válidas.')
     if type(solo_activas) is not bool:

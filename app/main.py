@@ -218,7 +218,9 @@ def pagina_consulta():
                 "Club", [None] + list(etiquetas_club),
                 format_func=lambda c: "Todos los clubes" if c is None else etiquetas_club[c], key="club",
             )
-        b,c=st.columns(2)
+        a,b,c=st.columns(3)
+        sexo=a.selectbox('Sexo',[None,'Femenino','Masculino','Sin registrar'],
+            format_func=lambda v:v or 'Todos',key='consulta_filtro_sexo')
         nacimiento=b.selectbox('Fecha de nacimiento',['Todos','Pendiente','Conocido'],key='consulta_filtro_nacimiento')
         nivel=c.selectbox('Con resultados de nivel',[None,'Autonomico','Nacional','Internacional'],
             format_func=lambda v:('Autonómico' if v=='Autonomico' else v) or 'Cualquier nivel',key='consulta_filtro_nivel')
@@ -233,7 +235,7 @@ def pagina_consulta():
         if cohorte and (anio_min>anio_max or nacimiento=='Pendiente'):
             st.error('Comprueba los años indicados. Las fichas sin nacimiento no pueden filtrarse por año.');return
         st.session_state["criterios"] = (texto.strip(), club)
-        st.session_state['consulta_filtros']=dict(nacimiento=nacimiento,nivel=nivel,
+        st.session_state['consulta_filtros']=dict(nacimiento=nacimiento,nivel=nivel,sexo=sexo,
             anio_min=int(anio_min) if cohorte else None,anio_max=int(anio_max) if cohorte else None)
         st.session_state.pop("regatista", None)
     criterios = st.session_state.get("criterios", ("", None))
@@ -241,7 +243,7 @@ def pagina_consulta():
     filtros.update(clases=tuple(seleccion or ()),solo_activas=ambito=='Solo clases activas',
         desde_resultados=desde,orden=orden,limite=13)
 
-    if not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel')) and filtros.get('nacimiento','Todos')=='Todos':
+    if not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel','sexo')) and filtros.get('nacimiento','Todos')=='Todos':
         st.info('Selecciona una clase para explorar trayectorias, o busca por nombre, club o año de nacimiento. Para preparar una convocatoria, abre Transición olímpica y comparación.')
         return
 
