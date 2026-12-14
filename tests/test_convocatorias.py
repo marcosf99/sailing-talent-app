@@ -108,13 +108,14 @@ class Interfaz(unittest.TestCase):
             self.assertTrue(any(x.value=='Candidatos y comparación' for x in at.title))
 
     def test_resumen_genera_propuestas_y_separa_pendientes(self):
-        with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=date(2026,5,1),regatas=1)]),patch.object(s,'cargar_evidencias',return_value=[evidencia(),evidencia('D2',fecha_nacimiento=None)]):
+        with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=date(2026,5,1),regatas=1)]),patch.object(s,'cargar_evidencias',return_value=[evidencia(),evidencia('D2',fecha_nacimiento=None)]) as leer:
             at=AppTest.from_string(SCRIPT).run()
             at.selectbox(key='olimpica_destino').set_value('470').run()
             next(b for b in at.button if b.label=='Generar propuestas').click().run()
             self.assertEqual(len(at.exception),0)
             self.assertEqual([t.label for t in at.tabs],['Para observación','Datos por confirmar'])
             self.assertTrue(any('Confirmar fecha' in x.value for x in at.warning))
+            self.assertEqual(leer.call_args.args[2],date(1900,1,1))
 
     def test_nacra_sin_ruta_no_inventa_fuentes(self):
         with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=None,regatas=0)]),patch.object(s,'cargar_evidencias') as leer:

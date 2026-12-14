@@ -26,7 +26,8 @@ def mostrar(proveedor,fecha,motor,lectura):
     with st.form('propuesta_olimpica'):
         a,b=st.columns(2)
         hasta=a.date_input('Evaluar a fecha de',value=referencia,max_value=fecha,key='olimpica_fecha_'+destino)
-        meses=b.selectbox('Periodo de resultados (meses)',[12,24,36,60],index=1)
+        meses=b.selectbox('Periodo de resultados',['Todo el historial',12,24,36,60],
+            format_func=lambda v:v if isinstance(v,str) else f'Últimos {v} meses')
         rol=st.selectbox('Puesto', ['Patron','Tripulante'] if config['doble'] else ['Patron'],
             format_func=lambda v:'Patrón' if v=='Patron' else v)
         sexo=st.selectbox('Sexo del puesto',[None,'Femenino','Masculino'],
@@ -45,8 +46,11 @@ def mostrar(proveedor,fecha,motor,lectura):
     if aplicar:
         if usar_edad and minima>maxima:
             st.error('La edad mínima supera la máxima.');return
-        mes=hasta.year*12+hasta.month-1-meses
-        desde=date(mes//12,mes%12+1,min(hasta.day,monthrange(mes//12,mes%12+1)[1]))
+        if meses=='Todo el historial':
+            desde=date(1900,1,1)
+        else:
+            mes=hasta.year*12+hasta.month-1-meses
+            desde=date(mes//12,mes%12+1,min(hasta.day,monthrange(mes//12,mes%12+1)[1]))
         st.session_state['olimpica_aplicada']=(firma,dict(hasta=hasta,desde=desde,rol=rol,sexo=sexo,
             exigir=exigir,minima=minima if usar_edad else None,maxima=maxima if usar_edad else None,cupo=cupo))
     aplicada=st.session_state.get('olimpica_aplicada')

@@ -185,15 +185,32 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.exception),0)
         self.assertEqual(at.selectbox(key='regatista').value,'STDEMO0004')
 
+    def test_sin_actividad_no_se_presenta_como_valoracion_deportiva(self):
+        at=self.app.run()
+        at.selectbox(key='consulta_filtro_nacimiento').set_value('Pendiente')
+        next(b for b in at.button if b.label=='Buscar').click().run()
+        at.selectbox(key='consulta_periodo').set_value('Últimos 24 meses').run()
+        self.assertTrue(any('sin valoración deportiva' in c.value for c in at.caption))
+        next(b for b in at.button if b.label=='Explorar todo el historial').click().run()
+        self.assertEqual(len(at.exception),0)
+        self.assertEqual(at.selectbox(key='consulta_periodo').value,'Todo el historial')
+
     def test_orden_ponderado_predeterminado_y_periodo_llegan_a_la_consulta(self):
         with patch.object(datos,'buscar',side_effect=buscar) as consulta:
             at=self.app.run()
             self.assertEqual(at.selectbox(key='consulta_orden').value,'Resultados ponderados')
-            self.assertIsInstance(consulta.call_args.kwargs['desde_resultados'],date)
-            self.assertIn('Índice de resultados',at.dataframe[0].value.columns)
-            at.selectbox(key='consulta_periodo').set_value('Todo el historial').run()
+            self.assertEqual(at.selectbox(key='consulta_periodo').value,'Todo el historial')
             self.assertIsNone(consulta.call_args.kwargs['desde_resultados'])
+            self.assertIn('Índice de resultados',at.dataframe[0].value.columns)
+            at.selectbox(key='consulta_periodo').set_value('Últimos 5 años').run()
+            fecha=consulta.call_args.args[3]
+            self.assertEqual(consulta.call_args.kwargs['desde_resultados'],date(fecha.year-5,fecha.month,fecha.day))
+            at.selectbox(key='consulta_periodo').set_value('Últimos 24 meses').run()
+            self.assertIsInstance(consulta.call_args.kwargs['desde_resultados'],date)
+            at.selectbox(key='consulta_periodo').set_value('Todo el historial').run()
+            self.assertEqual(at.selectbox(key='consulta_periodo').value,'Todo el historial')
             at.selectbox(key='consulta_orden').set_value('Nombre').run()
+            self.assertIsNone(consulta.call_args.kwargs['desde_resultados'])
             self.assertEqual(consulta.call_args.kwargs['orden'],'Nombre')
             self.assertEqual(len(at.exception),0)
 

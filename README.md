@@ -901,13 +901,16 @@ adicionales. Pruebas: `test_revision_rapida.py` y
 ### Exploración multiclase y orden por resultados
 
 La pantalla inicial permite marcar varias clases en una barra de botones. El
-filtro usa **cualquiera** de las clases seleccionadas; sin selección incluye
-todas. Se puede consultar toda la trayectoria o solo unidades activas a la fecha
+filtro exige **todas** las clases seleccionadas (AND); sin selección no restringe
+por clase. Cada clase debe tener al menos una regata registrada hasta la fecha de
+consulta; una unidad sin resultados no basta. Esa comprobación usa todo el historial,
+independientemente del periodo elegido para ordenar. Se puede consultar toda la trayectoria o exigir que todas las clases
+seleccionadas tengan unidades activas a la fecha
 de consulta. Los botones y el periodo se aplican inmediatamente; los campos del
 formulario se aplican con Buscar. El historial individual permanece completo.
 
-El orden inicial es **Resultados ponderados**, dentro de los últimos 24 meses.
-También se puede elegir el año natural de consulta o todo el historial. El índice
+El orden inicial es **Resultados ponderados**, dentro de todo el historial durante
+las pruebas. También se puede elegir cinco años, 24 meses o el año de consulta. El índice
 se calcula exclusivamente sobre resultados del periodo y las clases seleccionados:
 
 - Valor por regata: peso del nivel dividido entre la raíz cuadrada del puesto
@@ -986,6 +989,10 @@ las fechas. Las pruebas incluyen pantalla, transacción y PostgreSQL temporal.
 La consulta abre una exploración por clase, nombre, club o cohorte y muestra hasta
 12 perfiles en tarjetas, ordenados antes del límite. El periodo afecta a los
 resultados valorados, mientras que la trayectoria de clases puede ser histórica.
+Durante las pruebas, el periodo inicial es todo el historial tanto en la consulta
+como en las propuestas; se puede acotar a cinco años, 24 meses o el año de consulta
+en la exploración. Las fichas sin resultados en el periodo se identifican como tales:
+su presencia responde a los filtros históricos, no a una valoración deportiva.
 
 En **Transición olímpica y comparación**, el modo de propuestas permite estudiar
 ILCA 6/7, 470, 49er/49erFX y Nacra 17 por puesto. Las procedencias son editables;
