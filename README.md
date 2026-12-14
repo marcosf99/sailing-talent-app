@@ -980,3 +980,30 @@ La gestión usa el día real, independientemente de la fecha histórica de consu
 Las consultas de actividad son dos lecturas para todo el listado, no una por
 deportista. El guardado vuelve a comprobar los datos bajo bloqueo antes de cambiar
 las fechas. Las pruebas incluyen pantalla, transacción y PostgreSQL temporal.
+
+## Seguimiento y transición olímpica
+
+La consulta abre una exploración por clase, nombre, club o cohorte y muestra hasta
+12 perfiles en tarjetas, ordenados antes del límite. El periodo afecta a los
+resultados valorados, mientras que la trayectoria de clases puede ser histórica.
+
+En **Transición olímpica y comparación**, el modo de propuestas permite estudiar
+ILCA 6/7, 470, 49er/49erFX y Nacra 17 por puesto. Las procedencias son editables;
+si falta una ruta en el catálogo, debe elegirla el usuario. En dobles se puede
+exigir experiencia en el puesto o permitir estudiar su adaptación. No se forman
+tripulaciones ni se guardan convocatorias automáticamente.
+
+Las listas cortas se separan por procedencia y franjas de dos años; el cupo limita
+cada grupo, no representa plazas adjudicadas. Los datos desconocidos de nacimiento,
+sexo o experiencia quedan en «Datos por confirmar». Las medidas físicas se muestran
+con su fecha, sin límites ideales ni puntuación de talento. Las comparaciones
+antropométricas y los informes existentes siguen disponibles.
+
+La fecha inicial de evaluación es la última regata registrada de las procedencias
+seleccionadas, hasta la fecha de consulta. Esto permite explorar archivos históricos;
+para valorar una convocatoria actual se debe cambiar explícitamente esa fecha.
+El índice utiliza los tres mejores resultados del periodo (100 %, 50 %, 25 %):
+1.000/100/10 según nivel internacional/nacional/autonómico, dividido entre la raíz
+del puesto. No corrige tamaño de flota, calidad de rivales ni oportunidades de competir.
+La consulta agrega resultados y última medición en una lectura, sin consultas por ficha.
+Estas pantallas son de lectura y no requieren una migración.

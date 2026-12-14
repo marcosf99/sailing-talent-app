@@ -15,6 +15,18 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     contexto=('Desde '+desde.strftime('%d/%m/%Y')) if desde else 'Todo el historial'
     st.caption(contexto+' hasta '+fecha.strftime('%d/%m/%Y')+' · '+(', '.join(clases) if clases else 'Todas las clases')+'.')
     st.caption(f'{len(filas)} fichas · {sum(p.get("fecha_nacimiento") is None for p in filas)} sin fecha de nacimiento. Selecciona debajo un regatista para abrir su historial.')
+    tarjetas=st.columns(3)
+    for i,p in enumerate(filas):
+        with tarjetas[i%3].container(border=True):
+            st.markdown('**'+p['nombre']+' '+p['apellidos']+'**')
+            st.caption(p.get('club') or 'Club pendiente')
+            st.write(p.get('clases_navegadas') or p.get('clases_activas') or 'Sin trayectoria registrada')
+            st.caption(candidatos.edad_en_medicion(p.get('fecha_nacimiento'),fecha))
+            st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
+                [('mejor_internacional','Mejor internacional'),('mejor_nacional','Mejor nacional')]))
+            st.caption(f'{p.get("participaciones",0)} regatas en el periodo · Última: {p.get("ultima_regata") or "Sin resultados"}')
+            if st.button('Abrir historial',key='consulta_abrir_'+p['dni']):
+                st.session_state['regatista']=p['dni']
     marco=pd.DataFrame([{
         'Regatista':p['nombre']+' '+p['apellidos'],
         'Índice de resultados':round(float(p.get('indice_resultados') or 0),2),
@@ -33,9 +45,10 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     detalle=st.checkbox('Mostrar todas las columnas deportivas',key='consulta_detalle_deportivo')
     columnas=None if detalle else ['Regatista','Índice de resultados','Año nacimiento','Club',
         'Clases de su trayectoria','Clases activas','Mejor internacional','Mejor nacional','Regatas']
-    st.dataframe(marco,hide_index=True,width='stretch',column_order=columnas,
-        column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
-            help='Tres mejores resultados ponderados por nivel y puesto dentro del periodo y las clases seleccionados.')})
+    with st.expander('Ver tabla de resultados'):
+        st.dataframe(marco,hide_index=True,width='stretch',column_order=columnas,
+            column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
+                help='Tres mejores resultados ponderados por nivel y puesto dentro del periodo y las clases seleccionados.')})
     st.caption('El índice, los recuentos y los mejores puestos usan el periodo y las clases seleccionados. Cada competición cuenta una vez por regatista; en dobles ambos miembros comparten el resultado. Es un orden de resultados registrados, no una estimación del talento: no ajusta por edad, tamaño de flota ni calidad de participantes. Usa los años de nacimiento para comparar edades similares.')
     return filas
 
