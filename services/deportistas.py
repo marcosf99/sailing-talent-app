@@ -70,11 +70,14 @@ def documento_provisional_lote(ocupados):
     raise ConflictoError('No se pudo asignar un identificador provisional único. Reintenta el alta.')
 
 
-def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Todas las fichas'):
+def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Todas las fichas', excluir=()):
     """Aplicar los filtros antes del límite para no ocultar fichas pendientes."""
     opciones = {'Todas las fichas', 'Cualquier dato pendiente', 'Sin fecha de nacimiento', 'Sin DNI', 'Ambos datos'}
     if dato not in opciones:
         raise ValidacionError('Selecciona un filtro de datos pendientes válido.')
+    if not isinstance(excluir,(list,tuple)) or len(excluir)>10000 or any(
+            not isinstance(d,str) or not d.strip() or len(d)>20 for d in excluir):
+        raise ValidacionError('Revisa la selección de fichas aplazadas.')
     provisional = "(UPPER(d.dni) LIKE 'TEMP-%' OR UPPER(d.dni) LIKE 'TEST-%' OR UPPER(d.dni) LIKE 'STDEMO%' OR UPPER(d.dni) LIKE 'PRUEBA%')"
     nombre = texto.strip().replace('!', '!!').replace('%', '!%').replace('_', '!_')
     condiciones = ["(LOWER(d.nombre || ' ' || d.apellidos) LIKE LOWER(:texto) ESCAPE '!' OR LOWER(COALESCE(c.nombre,'')) LIKE LOWER(:texto) ESCAPE '!')"]
@@ -92,8 +95,11 @@ def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Toda
         condiciones.append('d.fecha_nacimiento IS NULL')
     if dato in ('Sin DNI', 'Ambos datos'):
         condiciones.append(provisional)
+    if excluir:
+        condiciones.append('d.dni NOT IN :excluir')
+        parametros['excluir']=tuple(excluir)
     with engine.connect() as c:
-        return [dict(f) for f in c.execute(text(f'''
+        consulta=text(f'''
             SELECT d.dni, d.nombre, d.apellidos, d.fecha_nacimiento, d.sexo,
                    d.id_club, c.nombre AS club, c.id_federacion, f.nombre AS federacion,
                    {provisional} AS sin_dni, (d.fecha_nacimiento IS NULL) AS sin_nacimiento
@@ -102,7 +108,9 @@ def buscar_para_gestion(engine, texto='', federacion=None, club=None, dato='Toda
             LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
             WHERE {' AND '.join(condiciones)}
             ORDER BY d.apellidos, d.nombre, d.dni LIMIT 501
-        '''), parametros).mappings()]
+        ''')
+        if excluir:consulta=consulta.bindparams(bindparam('excluir',expanding=True))
+        return [dict(f) for f in c.execute(consulta,parametros).mappings()]
 
 
 def datos_pendientes(engine):
