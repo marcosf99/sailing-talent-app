@@ -158,7 +158,7 @@ def configuracion():
                       "cand_usar_edad", "cand_edad_min", "cand_edad_max", "cand_usar_altura", "cand_altura"):
             st.session_state.pop(clave, None)
         for clave in list(st.session_state):
-            if clave.startswith(("programas_", "gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
+            if clave.startswith(("olimpica_", "programas_", "gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
                 st.session_state.pop(clave, None)
         st.session_state["proveedor_anterior"] = proveedor
 
@@ -167,7 +167,7 @@ def configuracion():
         for clave in ('consulta_filtros','consulta_filtro_cohorte','consulta_filtro_anio_min','consulta_filtro_anio_max'):
             st.session_state.pop(clave,None)
         for clave in list(st.session_state):
-            if clave.startswith('trans_'):
+            if clave.startswith(('trans_','olimpica_')):
                 st.session_state.pop(clave, None)
         st.session_state["fecha_anterior"] = fecha
     return proveedor, fecha
@@ -235,7 +235,11 @@ def pagina_consulta():
     criterios = st.session_state.get("criterios", ("", None))
     filtros={k:v for k,v in st.session_state.get('consulta_filtros',{}).items() if k!='clase'}
     filtros.update(clases=tuple(seleccion or ()),solo_activas=ambito=='Solo clases activas',
-        desde_resultados=desde,orden=orden)
+        desde_resultados=desde,orden=orden,limite=13)
+
+    if not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel')) and filtros.get('nacimiento','Todos')=='Todos':
+        st.info('Selecciona una clase para explorar trayectorias, o busca por nombre, club o año de nacimiento. Para preparar una convocatoria, abre Transición olímpica y comparación.')
+        return
 
     try:
         with st.spinner("Buscando regatistas…"):
@@ -244,10 +248,13 @@ def pagina_consulta():
         if not filas:
             st.info("No se han encontrado regatistas. Prueba con otro nombre o club.")
             return
-        if len(filas) > 500:
-            st.warning("Se muestran los primeros 500 regatistas del orden elegido. Precisa los filtros para consultar los demás.")
-            filas = filas[:500]
-        st.caption(f"{len(filas)} regatistas encontrados")
+        if len(filas) > 12:
+            st.info("Se muestran los primeros 12 perfiles del orden deportivo elegido. Selecciona una clase, club o cohorte para acotar la exploración.")
+            filas = filas[:12]
+        if desde and not any(p.get('participaciones') for p in filas):
+            st.info('Estas fichas no tienen resultados en el periodo elegido. El filtro de clase conserva su trayectoria histórica.')
+            st.button('Explorar todo el historial',on_click=lambda: st.session_state.update(consulta_periodo='Todo el historial'))
+        st.caption(f"{len(filas)} perfiles en esta selección")
         filas=exploracion_regatistas.mostrar_lista(filas,fecha,orden=orden,desde=desde,clases=seleccion)
         personas = {f["dni"]: f for f in filas}
         if st.session_state.get("regatista") not in personas:
@@ -402,7 +409,7 @@ PAGINA_REVISION=st.Page(pagina_revision,title="Revisión de participantes",url_p
 PAGINAS = {
     "": [
     st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
-    st.Page(pagina_candidatos, title="Candidatos y comparación", url_path="candidatos"),
+    st.Page(pagina_candidatos, title="Transición olímpica y comparación", url_path="candidatos"),
     ],
     "Gestión deportiva": [
     PAGINA_GESTION,

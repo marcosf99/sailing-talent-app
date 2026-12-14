@@ -19,7 +19,7 @@ from datetime import date
 from app import candidatos
 def lectura(clave,funcion,*args):
     return funcion(*args)
-candidatos.mostrar("supabase",date(2026,10,20),"motor",lectura)
+candidatos.mostrar_comparador("supabase",date(2026,10,20),"motor",lectura)
 '''
 
 

@@ -41,6 +41,7 @@ class TestInterfaz(unittest.TestCase):
         self.addCleanup(edad.stop)
         self.addCleanup(lambda:[p.stop() for p in reversed(self.patches)])
         self.app=AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app' / 'main.py'),default_timeout=15)
+        self.app.session_state['consulta_clases']=['Optimist']
 
     def test_navegacion_superior_conserva_paginas_y_ajustes_sin_barra_lateral(self):
         with patch.object(st,'navigation',wraps=st.navigation) as navegacion:
@@ -49,7 +50,7 @@ class TestInterfaz(unittest.TestCase):
         grupos=navegacion.call_args.args[0]
         self.assertEqual(navegacion.call_args.kwargs['position'],'top')
         self.assertEqual(list(grupos),['','Gestión deportiva','Clasificaciones'])
-        self.assertEqual([p.title for p in grupos['']],['Consulta de regatistas','Candidatos y comparación'])
+        self.assertEqual([p.title for p in grupos['']],['Consulta de regatistas','Transición olímpica y comparación'])
         self.assertEqual([p.url_path for p in grupos['Clasificaciones']],['importar-clasificaciones','revision-participantes'])
         self.assertEqual(sum(len(p) for p in grupos.values()),9)
         self.assertIn('programas-tecnificacion', [p.url_path for p in grupos['Gestión deportiva']])
@@ -156,7 +157,7 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.dataframe[0].value),1)
         self.assertTrue(any('es prioritaria' in w.value for w in at.warning))
 
-    def test_barra_multiclase_filtra_sin_pulsar_buscar_y_vacia_significa_todas(self):
+    def test_barra_multiclase_filtra_y_sin_criterios_pide_objetivo(self):
         with patch.object(datos,'cargar_clases',return_value=[dict(nombre=n) for n in ('420','ILCA 4','Optimist')]),patch.object(datos,'buscar',side_effect=buscar) as consulta:
             at=self.app.run()
             barra=next(b for b in at.get('button_group') if b.key=='consulta_clases')
@@ -168,7 +169,21 @@ class TestInterfaz(unittest.TestCase):
             at.radio(key='consulta_ambito_clases').set_value('Solo clases activas').run()
             self.assertTrue(consulta.call_args.kwargs['solo_activas'])
             next(b for b in at.get('button_group') if b.key=='consulta_clases').set_value([]).run()
-            self.assertEqual(consulta.call_args.kwargs['clases'],())
+            self.assertTrue(any('Selecciona una clase' in i.value for i in at.info))
+            self.assertFalse(any(s.key=='regatista' for s in at.selectbox))
+
+    def test_inicio_sin_criterios_no_carga_listado_masivo(self):
+        self.app.session_state['consulta_clases']=[]
+        with patch.object(datos,'buscar') as buscar_fichas:
+            at=self.app.run()
+            buscar_fichas.assert_not_called()
+            self.assertTrue(any('Selecciona una clase' in i.value for i in at.info))
+
+    def test_tarjeta_abre_el_historial_correcto(self):
+        at=self.app.run()
+        at.button(key='consulta_abrir_STDEMO0004').click().run()
+        self.assertEqual(len(at.exception),0)
+        self.assertEqual(at.selectbox(key='regatista').value,'STDEMO0004')
 
     def test_orden_ponderado_predeterminado_y_periodo_llegan_a_la_consulta(self):
         with patch.object(datos,'buscar',side_effect=buscar) as consulta:
