@@ -36,6 +36,17 @@ class RevisionRapida(unittest.TestCase):
             [r['fila'] for r in self.plan['preparadas']] if filas is None else filas,
             self.resumen['version'],extras.pop('version_plan',self.plan['version']),self.meta,confirmar=True,**extras)
 
+    def test_sexo_publicado_completa_altas_y_vinculos_del_lote(self):
+        self.crear()
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE fila_clasificacion SET categoria_original='u19W' WHERE id_importacion=:id"),{'id':self.ident})
+        self.actualizar();self.guardar()
+        actual=base.obtener_borrador(self.engine,self.ident)
+        dnis=[p['dni_deportista_confirmado'] for p in actual['participantes']]
+        with self.engine.connect() as c:
+            sexos={r['dni']:r['sexo'] for r in c.execute(text('SELECT dni,sexo FROM deportista')).mappings()}
+        self.assertEqual([sexos[dni] for dni in dnis],['Femenino','Femenino'])
+
     def test_equipo_mixto_se_vincula_crea_y_guarda_junto(self):
         self.crear()
         self.assertEqual((len(self.plan['preparadas']),len(self.plan['pendientes'])),(1,0))

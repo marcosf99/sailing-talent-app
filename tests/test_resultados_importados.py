@@ -70,6 +70,41 @@ class ResultadosImportados(unittest.TestCase):
             self.assertEqual(u['fecha_inicio'], '2026-10-03')
             self.assertIsNone(u['fecha_fin'])
 
+    def test_completa_sexo_al_vincular_e_incorporar_sin_tocar_otros_campos(self):
+        with self.engine.begin() as c:
+            antes=dict(c.execute(text("SELECT * FROM deportista WHERE dni='D1'")).mappings().one())
+            c.execute(text("UPDATE fila_clasificacion SET categoria_original='u16W' WHERE id_importacion=:id"),{'id':self.ident})
+        self.confirmar();self.aplicar()
+        with self.engine.connect() as c:
+            despues=dict(c.execute(text("SELECT * FROM deportista WHERE dni='D1'")).mappings().one())
+        self.assertEqual(despues,{**antes,'sexo':'Femenino'})
+        self.assertEqual(self.aplicar(),0)
+
+    def test_sexo_conocido_se_conserva_y_contradiccion_se_anota(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE deportista SET sexo='Femenino' WHERE dni='D1'")
+            c.execute(text("UPDATE fila_clasificacion SET categoria_original='u16M' WHERE id_importacion=:id"),{'id':self.ident})
+        self.confirmar();self.aplicar()
+        with self.engine.connect() as c:
+            self.assertEqual(c.execute(text("SELECT sexo FROM deportista WHERE dni='D1'")).scalar_one(),'Femenino')
+        self.assertIn('contradictorios',self.contenido()['participantes'][0]['observaciones_revision'])
+
+    def test_historial_contradictorio_sigue_sin_sexo(self):
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE fila_clasificacion SET categoria_original='u16M' WHERE id_importacion=:id"),{'id':self.ident})
+        self.confirmar();self.aplicar()
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET sexo=NULL WHERE dni='D1'")
+        otro=self.db.crear(filas=[{**self.db.filas[0],'categoria_original':'u16W'}])
+        self.confirmar(ident=otro);self.aplicar(ident=otro,campos={**self.campos,'nombre':'Otra regata'})
+        with self.engine.connect() as c:
+            self.assertIsNone(c.execute(text("SELECT sexo FROM deportista WHERE dni='D1'")).scalar_one())
+        self.assertIn('contradictorios',self.contenido(otro)['participantes'][0]['observaciones_revision'])
+
+    def test_categoria_no_explicita_y_nombre_no_completan_sexo(self):
+        self.confirmar();self.aplicar()
+        with self.engine.connect() as c:
+            self.assertIsNone(c.execute(text("SELECT sexo FROM deportista WHERE dni='D1'")).scalar_one())
+
     def test_reintento_y_borrador_duplicado_no_duplican_resultado(self):
         self.confirmar(); self.aplicar()
         self.assertEqual(self.aplicar(), 0)
