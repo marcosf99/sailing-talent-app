@@ -1,8 +1,9 @@
 """Propuestas descriptivas de transición: lectura, trazabilidad y grupos comparables."""
 from datetime import date
-from math import sqrt,isfinite
+from math import isfinite
 from collections import defaultdict
 from sqlalchemy import Date,bindparam,text
+from services.indice_resultados import PESOS_NIVEL as PESOS, valor_resultado
 
 DESTINOS={
  'ILCA 6':dict(sexo='Femenino',doble=False,procedencias=('ILCA 4','ILCA 6')),
@@ -12,7 +13,6 @@ DESTINOS={
  '49erFX':dict(sexo='Femenino',doble=True,procedencias=('29er','49erFX','49er')),
  'Nacra 17':dict(sexo=None,doble=True,procedencias=('Nacra 15','Nacra 17')),
 }
-PESOS={'Internacional':1000.,'Nacional':100.,'Autonomico':10.}
 
 
 def contexto(engine,hasta):
@@ -105,9 +105,9 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
             elif minimo is not None and valor<minimo or maximo is not None and valor>maximo:fuera=True
         if fuera:excluidos+=1;continue
         valorados=sorted([r for r in resultados if r.get('puesto') and r['puesto']>0 and r['nivel'] in PESOS],
-            key=lambda r:(-PESOS[r['nivel']]/sqrt(r['puesto']),-r['fecha_inicio'].toordinal(),r['id_competicion']))
+            key=lambda r:(-valor_resultado(r['nivel'],r['puesto'],r['clase']),-r['fecha_inicio'].toordinal(),r['id_competicion']))
         if not valorados:excluidos+=1;continue
-        indice=sum(PESOS[r['nivel']]/sqrt(r['puesto'])*peso for r,peso in zip(valorados,(1.,.5,.25)))
+        indice=sum(valor_resultado(r['nivel'],r['puesto'],r['clase'])*peso for r,peso in zip(valorados,(1.,.5,.25)))
         mejores={nivel:min((r['puesto'] for r in valorados if r['nivel']==nivel),default=None) for nivel in PESOS}
         edad_grupo=f'{edad//2*2}–{edad//2*2+1} años' if edad is not None else 'Nacimiento pendiente'
         propuestas.append(dict(p,destino=destino,puesto_objetivo=rol,edad=edad,grupo_edad=edad_grupo,
@@ -116,5 +116,5 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
             roles=sorted(roles),adaptacion=DESTINOS[destino]['doble'] and rol not in roles,evidencias=valorados,
             mejor=valorados[0]))
     propuestas.sort(key=lambda p:(p['clase'],p['edad'] is None,(p['edad']//2 if p['edad'] is not None else 0),
-        -p['indice'],-PESOS[p['mejor']['nivel']]/sqrt(p['mejor']['puesto']),-p['ultima'].toordinal(),p['dni']))
+        -p['indice'],-valor_resultado(p['mejor']['nivel'],p['mejor']['puesto'],p['mejor']['clase']),-p['ultima'].toordinal(),p['dni']))
     return dict(propuestas=propuestas,excluidos=excluidos)

@@ -106,7 +106,7 @@ class Seguimiento(unittest.TestCase):
         filas={r['dni']:r for r in self.leer()}
         # Ana: 5.º internacional, 3.º nacional, 8.º nacional; una regata
         # nacional duplicada por dos unidades cuenta solo por su mejor puesto.
-        esperado=1000/(5**.5)+(100/(3**.5))*.5+(100/(8**.5))*.25
+        esperado=2000/(5**.5)+(100/(3**.5))*.5+(100/(8**.5))*.25
         self.assertAlmostEqual(float(filas['D1']['indice_resultados']),esperado)
         self.assertEqual(filas['D1']['resultados_valorados'],3)
         solo420={r['dni']:r for r in self.leer(clases=['420'])}
@@ -138,8 +138,8 @@ class Seguimiento(unittest.TestCase):
                 c.exec_driver_sql('INSERT INTO participa_en(id_unidad,id_competicion,posicion_general,puntos) VALUES (?,?,?,1)',(3 if i==10 else 2,i,4 if i==10 else 1))
         filas={r['dni']:r for r in self.leer()}
         # D1 tiene una internacional más las cinco nacionales, D2 solo nacionales.
-        self.assertAlmostEqual(float(filas['D1']['indice_resultados']),575)
-        self.assertAlmostEqual(float(filas['D2']['indice_resultados']),175)
+        self.assertAlmostEqual(float(filas['D1']['indice_resultados']),1150)
+        self.assertAlmostEqual(float(filas['D2']['indice_resultados']),350)
         self.assertEqual(filas['D2']['resultados_valorados'],3)
 
     def test_empate_deportivo_tiene_orden_estable_y_fichas_sin_resultados_cero(self):
@@ -159,8 +159,34 @@ class Seguimiento(unittest.TestCase):
                 c.exec_driver_sql('INSERT INTO participa_en(id_unidad,id_competicion,posicion_general,puntos) VALUES (?,?,?,1)',(unidad,i,puesto))
         filas=self.leer()
         self.assertEqual([r['dni'] for r in filas],['D1','D2'])
-        self.assertEqual([r['indice_resultados'] for r in filas],[125,125])
-        self.assertEqual([r['mejor_valor'] for r in filas],[125,100])
+        self.assertEqual([r['indice_resultados'] for r in filas],[250,250])
+        self.assertEqual([r['mejor_valor'] for r in filas],[250,200])
+
+    def test_coeficiente_se_aplica_antes_de_elegir_los_tres_mejores(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql('DELETE FROM participa_en')
+            c.exec_driver_sql("INSERT INTO clase(id_clase,nombre,numero_tripulantes,es_olimpica) VALUES (3,'ILCA 4',1,0)")
+            c.exec_driver_sql("INSERT INTO unidad_competitiva(id_unidad,id_clase,fecha_inicio) VALUES (4,3,'2026-01-01')")
+            c.exec_driver_sql("INSERT INTO forma_parte(dni_deportista,id_unidad,rol) VALUES ('D1',4,'Patron')")
+            for ident,clase,unidad,nivel in ((10,1,1,'Internacional'),(11,1,1,'Nacional'),(12,2,3,'Nacional'),(13,3,4,'Nacional')):
+                c.exec_driver_sql("INSERT INTO competicion(id_competicion,nombre,fecha_inicio,fecha_fin,nivel,id_clase) VALUES (?,?,'2026-05-01','2026-05-02',?,?)",(ident,'Prueba '+str(ident),nivel,clase))
+                c.exec_driver_sql('INSERT INTO participa_en(id_unidad,id_competicion,posicion_general,puntos) VALUES (?,?,1,1)',(unidad,ident))
+        # Los tres mejores son 1.000 (Optimist), 200 (420) y 150 (ILCA 4).
+        fila=self.leer()[0]
+        self.assertEqual(float(fila['indice_resultados']),1137.5)
+        self.assertEqual(fila['resultados_valorados'],3)
+        self.assertEqual(float(self.leer(clases=['420'])[0]['indice_resultados']),200)
+
+    def test_consulta_y_propuestas_comparten_coeficiente_olimpico_y_respetan_limite(self):
+        from services import convocatorias
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE clase SET nombre='470' WHERE id_clase=2")
+        fila=self.leer(clases=['470'],limite=1)[0]
+        propuestas=convocatorias.proponer(convocatorias.cargar_evidencias(self.engine,['470'],date(2026,1,1),date(2026,11,1)),
+            destino='470',fecha=date(2026,11,1))['propuestas']
+        persona=next(p for p in propuestas if p['dni']==fila['dni'])
+        self.assertAlmostEqual(float(fila['indice_resultados']),3000/(5**.5))
+        self.assertAlmostEqual(float(fila['indice_resultados']),persona['indice'])
 
     def test_nuevos_filtros_rechazan_argumentos_inseguros_o_invalidos(self):
         for cambios in (dict(clases='420'),dict(clases=[1]),dict(solo_activas=1),
