@@ -25,13 +25,16 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         raise ValueError('Utiliza un único filtro de clases.')
     elegidas=tuple(dict.fromkeys(clases or ([clase] if clase else [])))
     if elegidas:
-        condiciones.append("""EXISTS (SELECT 1 FROM public.forma_parte fpc
+        condiciones.append("""(SELECT COUNT(DISTINCT cc.nombre) FROM public.forma_parte fpc
             JOIN public.unidad_competitiva uc ON uc.id_unidad=fpc.id_unidad
             JOIN public.clase cc ON cc.id_clase=uc.id_clase
+            JOIN public.participa_en pc ON pc.id_unidad=uc.id_unidad
+            JOIN public.competicion ec ON ec.id_competicion=pc.id_competicion AND ec.id_clase=uc.id_clase
             WHERE fpc.dni_deportista=d.dni AND cc.nombre IN :clases
-              AND uc.fecha_inicio<=:fecha"""+
-            (" AND (uc.fecha_fin IS NULL OR uc.fecha_fin>=:fecha)" if solo_activas or clase else "")+")")
+              AND uc.fecha_inicio<=:fecha AND ec.fecha_inicio<=:fecha"""+
+            (" AND (uc.fecha_fin IS NULL OR uc.fecha_fin>=:fecha)" if solo_activas or clase else "")+") = :numero_clases")
         parametros['clases']=elegidas
+        parametros['numero_clases']=len(elegidas)
     if desde_resultados is not None:
         if type(desde_resultados) is not date or desde_resultados>fecha:
             raise ValueError('Indica un inicio de periodo válido.')

@@ -24,7 +24,10 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             st.caption(candidatos.edad_en_medicion(p.get('fecha_nacimiento'),fecha))
             st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
                 [('mejor_internacional','Mejor internacional'),('mejor_nacional','Mejor nacional')]))
-            st.caption(f'{p.get("participaciones",0)} regatas en el periodo · Última: {p.get("ultima_regata") or "Sin resultados"}')
+            if p.get('participaciones'):
+                st.caption(f'{p["participaciones"]} regatas en el periodo · Última: {p.get("ultima_regata")}')
+            else:
+                st.caption('Sin resultados en el periodo seleccionado. La ficha se muestra por los filtros de búsqueda o su trayectoria histórica, sin valoración deportiva en este periodo.')
             if st.button('Abrir historial',key='consulta_abrir_'+p['dni']):
                 st.session_state['regatista']=p['dni']
     marco=pd.DataFrame([{

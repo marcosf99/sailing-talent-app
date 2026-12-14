@@ -67,9 +67,28 @@ class Seguimiento(unittest.TestCase):
         self.assertEqual([r['dni'] for r in self.leer(clases=['Optimist'])],['D1'])
         self.assertEqual(self.leer(clases=['Optimist'],solo_activas=True),[])
         filas=self.leer(clases=['Optimist','420'])
-        self.assertEqual(len(filas),2)
-        self.assertEqual(len({r['dni'] for r in filas}),2)
+        self.assertEqual([r['dni'] for r in filas],['D1'])
+        self.assertEqual(self.leer(clases=['Optimist','420'],solo_activas=True),[])
+        self.assertEqual([r['dni'] for r in self.leer(clases=['420','420'])],['D1','D2'])
+        self.assertEqual(self.leer(clases=['Optimist','No existe']),[])
         self.assertEqual(self.leer(clases=["420'); DROP TABLE deportista; --"]),[])
+
+    def test_todas_las_clases_activas_y_sin_contar_unidades_repetidas(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE unidad_competitiva SET fecha_fin=NULL WHERE id_unidad=1")
+        self.assertEqual([r['dni'] for r in self.leer(clases=['Optimist','420'],solo_activas=True)],['D1'])
+        self.assertEqual(s.listar_regatistas(self.engine,fecha=date(2025,12,1),clases=['Optimist','420']),[])
+
+    def test_unidad_sin_regatas_no_acredita_la_clase(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO forma_parte(dni_deportista,id_unidad,rol) VALUES ('D2',1,'Tripulante')")
+            c.exec_driver_sql("DELETE FROM participa_en WHERE id_unidad=1")
+        self.assertEqual(self.leer(clases=['Optimist','420']),[])
+        self.assertEqual(self.leer(clases=['Optimist']),[])
+        self.assertEqual(len(self.leer(clases=['420'])),2)
+
+    def test_clases_acreditadas_fuera_del_periodo_de_ordenacion(self):
+        self.assertEqual([r['dni'] for r in self.leer(clases=['Optimist','420'],desde_resultados=date(2026,1,1))],['D1'])
 
     def test_indice_deduplica_eventos_y_comparte_resultado_en_dobles(self):
         filas={r['dni']:r for r in self.leer()}

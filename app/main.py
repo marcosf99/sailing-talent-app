@@ -197,13 +197,17 @@ def pagina_consulta():
     opciones=[v for v in preferidas if v in catalogo]+sorted(catalogo-set(preferidas))
     seleccion=st.segmented_control('Clases en las que ha navegado o navega',opciones,
         selection_mode='multi',key='consulta_clases',
-        help='Se incluyen regatistas de cualquiera de las clases marcadas. Sin selección se muestran todas.')
+        help='Se exigen regatas registradas en TODAS las clases marcadas (AND), hasta la fecha de consulta. Esta comprobación usa todo el historial; el periodo elegido se usa para ordenar los resultados. En Solo clases activas, deben tenerlas todas activas. Sin selección no se restringe por clase.')
+    if len(seleccion or ())>1:
+        st.caption('Debe cumplir todas las clases: '+' Y '.join(seleccion)+'.')
     ambito=st.radio('Trayectoria de clases',['Toda la trayectoria','Solo clases activas'],horizontal=True,key='consulta_ambito_clases')
     a,b=st.columns(2)
-    periodo=a.selectbox('Periodo de resultados',['Últimos 24 meses','Año de consulta','Todo el historial'],key='consulta_periodo')
+    periodo=a.selectbox('Periodo de resultados',['Todo el historial','Últimos 5 años','Últimos 24 meses','Año de consulta'],key='consulta_periodo',
+        help='Durante las pruebas se utiliza todo el historial por defecto, incluidas las temporadas 21/22 y 22/23. Siempre se excluyen regatas posteriores a la fecha de consulta.')
     orden=b.selectbox('Ordenar exploración',['Resultados ponderados','Actividad reciente',
         'Participaciones nacionales e internacionales','Nombre','Nacimiento pendiente'],key='consulta_orden')
-    desde=(date(fecha.year-2,fecha.month,min(fecha.day,monthrange(fecha.year-2,fecha.month)[1])) if periodo=='Últimos 24 meses'
+    anos=5 if periodo=='Últimos 5 años' else 2
+    desde=(date(fecha.year-anos,fecha.month,min(fecha.day,monthrange(fecha.year-anos,fecha.month)[1])) if periodo in ('Últimos 24 meses','Últimos 5 años')
         else date(fecha.year,1,1) if periodo=='Año de consulta' else None)
     with st.form("buscar_regatistas"):
         izquierda, derecha = st.columns(2)
@@ -253,6 +257,7 @@ def pagina_consulta():
             filas = filas[:12]
         if desde and not any(p.get('participaciones') for p in filas):
             st.info('Estas fichas no tienen resultados en el periodo elegido. El filtro de clase conserva su trayectoria histórica.')
+            st.caption('No hay evidencias en este periodo para establecer un orden deportivo entre estas fichas. Se usa únicamente un desempate técnico estable.')
             st.button('Explorar todo el historial',on_click=lambda: st.session_state.update(consulta_periodo='Todo el historial'))
         st.caption(f"{len(filas)} perfiles en esta selección")
         filas=exploracion_regatistas.mostrar_lista(filas,fecha,orden=orden,desde=desde,clases=seleccion)
