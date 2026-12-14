@@ -309,6 +309,8 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
             nuevos.append({**f, 'unidad': unidad, 'co': co})
         confirmadas.append({'id': f['id_fila'], 'unidad': unidad, 'co': co})
     datos.guardar_resultados_lote(conexion, nuevos, confirmadas)
+    from services import sexo_clasificaciones
+    sexo_clasificaciones.completar_en_conexion(conexion, documentos, [f['id_fila'] for f in seleccionadas])
     pendientes = conexion.execute(text('''SELECT COUNT(*) FROM public.fila_clasificacion
         WHERE id_importacion=:id AND estado NOT IN ('importada','excluida')
           AND (cumple_criterio IS TRUE OR cumple_criterio IS NULL)'''), {'id': identificador}).scalar_one()

@@ -97,6 +97,15 @@ class Extraccion(unittest.TestCase):
         self.assertEqual(filas[0]['participantes'], [])
         self.assertNotIn('fecha_nacimiento_propuesta', filas[0])
 
+    def test_cabecera_publicada_se_conserva_para_completar_sexo(self):
+        from services.sexo_clasificaciones import evidencias_fila
+        pdf=crear_pdf([[(1,'ESP 123','Alex Lago','u16',1,5,4,1)]],titulos=['ILCA 4 Women World Championship'])
+        r=e.extraer_pdf(pdf)
+        filas=e.mapear_filas(r,e.sugerir_mapeo(r['columnas']))
+        self.assertIn('Women',filas[0]['datos_originales']['cabecera_original'])
+        self.assertNotIn('Alex',filas[0]['datos_originales']['cabecera_original'])
+        self.assertEqual(evidencias_fila(filas[0],1),{'Femenino'})
+
     def test_nombre_club_solo_por_eleccion_explicita(self):
         r = e.extraer_pdf(self.pdf)
         fila = e.mapear_filas(r, e.sugerir_mapeo(r['columnas']), 'nombre_club')[0]

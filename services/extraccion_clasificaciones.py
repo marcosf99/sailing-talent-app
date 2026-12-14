@@ -177,9 +177,15 @@ def extraer_pdf(contenido):
             from services import formatos_clasificacion
             primera=pdf.pages[0].dedupe_chars().extract_words(x_tolerance=1,y_tolerance=2)
             perfil=formatos_clasificacion._cabecera(pdf.pages[0],primera,__import__(__name__,fromlist=['']))
+            encabezado = _encabezado(primera)
+            limite = min(p['top'] for p in encabezado) if encabezado else (perfil['desde'] if perfil else 0)
+            cabecera_original = _texto_celda([p for p in primera if p['bottom'] < limite])
+            resultado['cabecera_original'] = cabecera_original
             if perfil and (perfil['perfil']!='sailwave' or any(_normalizar(p['text']) in ('rank','col','crew') for p in primera)):
                 alternativa=formatos_clasificacion.extraer(pdf,__import__(__name__,fromlist=['']),resultado['huella'])
-                if alternativa is not None:return alternativa
+                if alternativa is not None:
+                    alternativa['cabecera_original'] = cabecera_original
+                    return alternativa
             for numero, pagina in enumerate(pdf.pages, 1):
                 palabras = pagina.dedupe_chars().extract_words(x_tolerance=1, y_tolerance=2)
                 encabezado = _encabezado(palabras)
@@ -361,6 +367,7 @@ def mapear_filas(extraccion, mapeo, modo_nombres='manual'):
         salida.append({'numero_fila': fuente['numero_fila'], 'pagina_origen': fuente['pagina_origen'],
                        'datos_originales': {'columnas': {c['id']: c['nombre'] for c in extraccion['columnas']},
                                            'celdas': dict(fuente['celdas']),
+                                           **({'cabecera_original': extraccion['cabecera_original']} if extraccion.get('cabecera_original') else {}),
                                            **({k:fuente[k] for k in ('perfil','celdas_fuente','flota_original','puesto_original','seccion_original') if k in fuente}),
                                            **({'avisos_extraccion':avisos} if avisos else {})},
                        'posicion_general': convertir_posicion(valor('posicion_general')),
