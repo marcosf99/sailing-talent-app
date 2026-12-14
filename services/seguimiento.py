@@ -2,6 +2,7 @@
 from datetime import date
 from sqlalchemy import Date, text, bindparam
 from database import queries
+from services.indice_resultados import coeficiente_sql
 
 
 def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
@@ -71,10 +72,13 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             raise ValueError('Selecciona un nivel válido.')
         condiciones.append('EXISTS (SELECT 1 FROM resultados rn WHERE rn.dni_deportista=d.dni AND rn.nivel=:nivel)')
         parametros['nivel']=nivel
+    coeficiente, pesos_clase = coeficiente_sql()
+    parametros.update(pesos_clase)
     sql = ("""
         WITH resultados AS (
             SELECT fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,
-                   MIN(p.posicion_general) AS puesto
+                   MIN(p.posicion_general) AS puesto,
+                   MAX("""+coeficiente+""") AS coeficiente_clase
             FROM public.forma_parte fp
             JOIN public.participa_en p ON p.id_unidad=fp.id_unidad
             JOIN public.competicion co ON co.id_competicion=p.id_competicion
@@ -86,7 +90,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         ), valorados AS (
             SELECT *, CASE WHEN puesto>0 THEN
                 (CASE nivel WHEN 'Internacional' THEN 1000.0 WHEN 'Nacional' THEN 100.0
-                 WHEN 'Autonomico' THEN 10.0 ELSE 0 END) / SQRT(puesto) ELSE 0 END AS valor
+                 WHEN 'Autonomico' THEN 10.0 ELSE 0 END) * coeficiente_clase / SQRT(puesto) ELSE 0 END AS valor
             FROM resultados
         ), ordenados AS (
             SELECT *, ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY valor DESC, fecha_inicio DESC, id_competicion) AS orden_resultado

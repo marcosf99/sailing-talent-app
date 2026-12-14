@@ -2,6 +2,7 @@
 import pandas as pd
 import streamlit as st
 from services import seguimiento
+from services.indice_resultados import COEFICIENTES_CLASE
 from app import candidatos
 
 
@@ -9,9 +10,10 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     st.subheader('Explorar regatistas')
     # La base ordena antes del límite; no reordenar aquí un subconjunto alfabético.
     with st.expander('Cómo se ordenan los resultados'):
-        st.write('Cada resultado recibe 1.000 puntos de índice si es internacional, 100 si es nacional y 10 si es autonómico, divididos entre la raíz cuadrada del puesto general. Los tres mejores aportan el 100 %, 50 % y 25 % de su valor.')
+        st.write('Cada resultado recibe 1.000 puntos de índice si es internacional, 100 si es nacional y 10 si es autonómico, multiplicados por el coeficiente de su clase y divididos entre la raíz cuadrada del puesto general. Después se eligen los tres mejores, que aportan el 100 %, 50 % y 25 % de su valor.')
+        st.write('Coeficientes de clase: '+' · '.join(f'{clase} ×{coef:g}' for clase,coef in COEFICIENTES_CLASE.items())+'. Las clases sin coeficiente específico usan ×1.')
         st.write('En empate se compara el mejor resultado individual, después el mejor puesto internacional, nacional y autonómico, y finalmente la fecha más reciente. Si persiste, se usa un identificador estable sin atribuir superioridad deportiva.')
-        st.caption('Ejemplo: un 4.º internacional aporta 500; un 1.º nacional, 100; un 1.º autonómico, 10. No se suman los puntos publicados por regatas distintas. Las participaciones sin puesto no puntúan.')
+        st.caption('Ejemplo en Optimist: un 4.º internacional aporta 500; en 420, 1.000; en ILCA 6, 1.500. A igual clase y puesto, un resultado internacional vale diez veces uno nacional. No se suman los puntos publicados por regatas distintas. Las participaciones sin puesto no puntúan.')
     contexto=('Desde '+desde.strftime('%d/%m/%Y')) if desde else 'Todo el historial'
     st.caption(contexto+' hasta '+fecha.strftime('%d/%m/%Y')+' · '+(', '.join(clases) if clases else 'Todas las clases')+'.')
     st.caption(f'{len(filas)} fichas · {sum(p.get("fecha_nacimiento") is None for p in filas)} sin fecha de nacimiento. Selecciona debajo un regatista para abrir su historial.')
@@ -22,6 +24,8 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             st.caption(p.get('club') or 'Club pendiente')
             st.write(p.get('clases_navegadas') or p.get('clases_activas') or 'Sin trayectoria registrada')
             st.caption(candidatos.edad_en_medicion(p.get('fecha_nacimiento'),fecha))
+            indice=f"{float(p.get('indice_resultados') or 0):.2f}".replace('.',',')
+            st.markdown(f'Índice de resultados: **{indice}**')
             st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
                 [('mejor_internacional','Mejor internacional'),('mejor_nacional','Mejor nacional')]))
             if p.get('participaciones'):
@@ -51,7 +55,7 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     with st.expander('Ver tabla de resultados'):
         st.dataframe(marco,hide_index=True,width='stretch',column_order=columnas,
             column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
-                help='Tres mejores resultados ponderados por nivel y puesto dentro del periodo y las clases seleccionados.')})
+                help='Tres mejores resultados ponderados por nivel, clase y puesto dentro del periodo y las clases seleccionados.')})
     st.caption('El índice, los recuentos y los mejores puestos usan el periodo y las clases seleccionados. Cada competición cuenta una vez por regatista; en dobles ambos miembros comparten el resultado. Es un orden de resultados registrados, no una estimación del talento: no ajusta por edad, tamaño de flota ni calidad de participantes. Usa los años de nacimiento para comparar edades similares.')
     return filas
 
