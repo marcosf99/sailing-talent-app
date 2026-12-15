@@ -21,6 +21,7 @@ from app import acceso
 from app import programas
 from app import datos, candidatos, gestion_deportistas, antropometria, unidades_competitivas, informes, importaciones, revision_participantes
 from services import edad_clases
+from services.indice_resultados import VERSION_INDICE
 from app import consulta_informes, transiciones, evolucion as graficos_evolucion
 from app import exploracion_regatistas
 
@@ -249,7 +250,7 @@ def pagina_consulta():
 
     try:
         with st.spinner("Buscando regatistas…"):
-            filas = lectura((proveedor,"explorar",criterios,fecha,tuple(sorted(filtros.items()))),
+            filas = lectura((proveedor,"explorar",VERSION_INDICE,criterios,fecha,tuple(sorted(filtros.items()))),
                 datos.buscar,conexion,*criterios,fecha,**filtros)
         if not filas:
             st.info("No se han encontrado regatistas. Prueba con otro nombre o club.")
@@ -301,6 +302,7 @@ def pagina_consulta():
 
     resultados, fisico, equipos, informes_tecnicos = st.tabs(["Resultados deportivos", "Evolución física", "Trayectoria y equipos", "Informes técnicos"])
     with resultados:
+        exploracion_regatistas.mostrar_desglose(contenido,fecha,desde=desde,clases=seleccion)
         exploracion_regatistas.mostrar_resumen(contenido,fecha)
         st.subheader("Resultados deportivos")
         if contenido["resultados"]:

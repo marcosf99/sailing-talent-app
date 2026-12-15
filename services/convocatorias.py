@@ -3,7 +3,7 @@ from datetime import date
 from math import isfinite
 from collections import defaultdict
 from sqlalchemy import Date,bindparam,text
-from services.indice_resultados import PESOS_NIVEL as PESOS, valor_resultado
+from services.indice_resultados import PESOS_NIVEL as PESOS, valor_resultado, desglose
 
 DESTINOS={
  'ILCA 6':dict(sexo='Femenino',doble=False,procedencias=('ILCA 4','ILCA 6')),
@@ -104,10 +104,10 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
             if valor is None:pendientes.append('Completar '+campo)
             elif minimo is not None and valor<minimo or maximo is not None and valor>maximo:fuera=True
         if fuera:excluidos+=1;continue
-        valorados=sorted([r for r in resultados if r.get('puesto') and r['puesto']>0 and r['nivel'] in PESOS],
-            key=lambda r:(-valor_resultado(r['nivel'],r['puesto'],r['clase']),-r['fecha_inicio'].toordinal(),r['id_competicion']))
+        calculo=desglose(resultados,fecha)
+        valorados=[r for r in calculo['resultados'] if r['incluido']]
         if not valorados:excluidos+=1;continue
-        indice=sum(valor_resultado(r['nivel'],r['puesto'],r['clase'])*peso for r,peso in zip(valorados,(1.,.5,.25)))
+        indice=calculo['indice']
         mejores={nivel:min((r['puesto'] for r in valorados if r['nivel']==nivel),default=None) for nivel in PESOS}
         edad_grupo=f'{edad//2*2}–{edad//2*2+1} años' if edad is not None else 'Nacimiento pendiente'
         propuestas.append(dict(p,destino=destino,puesto_objetivo=rol,edad=edad,grupo_edad=edad_grupo,

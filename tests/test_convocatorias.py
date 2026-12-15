@@ -26,14 +26,14 @@ class Propuestas(unittest.TestCase):
         resultado=self.proponer(filas)
         self.assertEqual([p['dni'] for p in resultado],['D2','D1'])
         self.assertEqual(resultado[1]['regatas'],1)
-        self.assertEqual(resultado[1]['indice'],200)
+        self.assertEqual(resultado[1]['indice'],250)
 
     def test_nacimiento_y_sexo_ausentes_son_pendientes_no_cero(self):
         p=self.proponer([evidencia(fecha_nacimiento=None,sexo=None)],edad_min=14,edad_max=20)[0]
         self.assertEqual(p['estado'],'Por confirmar')
         self.assertIsNone(p['edad'])
         self.assertEqual(len(p['pendientes']),2)
-        self.assertEqual(p['indice'],200)
+        self.assertEqual(p['indice'],250)
 
     def test_separacion_por_procedencia_y_edad(self):
         filas=[evidencia(),evidencia('D2',clase='29er'),evidencia('D3',fecha_nacimiento=date(2004,1,1))]

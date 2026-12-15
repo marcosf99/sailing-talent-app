@@ -68,7 +68,7 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(at.title[0].value,'Sailing Talent')
         self.assertEqual([x.label for x in at.tabs],['Resultados deportivos','Evolución física','Trayectoria y equipos','Informes técnicos'])
         self.assertEqual(at.metric[0].value,'2')
-        self.assertEqual(len(at.dataframe),5)
+        self.assertEqual(len(at.dataframe),6)
         self.assertEqual(len(at.get('arrow_vega_lite_chart')),2)
 
     def test_consulta_no_muestra_editar_ficha_ni_comprueba_cierres(self):
@@ -142,6 +142,23 @@ class TestInterfaz(unittest.TestCase):
         at=self.app.run()
         self.assertTrue(any('Año de nacimiento: 2012' in c.value for c in at.caption))
         self.assertEqual(len(at.exception),0)
+
+    def test_desglose_muestra_aportaciones_y_respeta_el_periodo(self):
+        at=self.app.run()
+        detalle=next(d.value for d in at.dataframe if 'Aportación total' in d.value.columns)
+        self.assertAlmostEqual(float(detalle['Aportación total'].sum()),125)
+        self.assertEqual(float(detalle.iloc[0]['Refuerzo top 10']),1.25)
+        self.assertTrue(any('70 % × 125.00' in m.value for m in at.markdown))
+        def antiguo(motor,dni,fecha):
+            contenido=ficha(motor,dni,fecha)
+            contenido['resultados']=[{**r,'fecha_inicio':date(2022,5,1)} for r in contenido['resultados']]
+            return contenido
+        with patch.object(datos,'cargar_ficha',side_effect=antiguo):
+            self.app.session_state['lecturas']={}
+            at=self.app.run()
+            at.selectbox(key='consulta_periodo').set_value('Últimos 24 meses').run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('No hay resultados con nivel y puesto válidos' in i.value for i in at.info))
     def test_nacimiento_desconocido(self):
         at=self.app.run();at.selectbox(key='regatista').set_value('STDEMO0004').run()
         self.assertTrue(any('Año de nacimiento: Sin registrar' in c.value for c in at.caption))
@@ -240,7 +257,7 @@ class TestInterfaz(unittest.TestCase):
             at=self.app.run()
             self.assertEqual(at.selectbox(key='regatista').value,'STDEMO0004')
             self.assertEqual(at.dataframe[0].value.iloc[0]['Regatista'],'Iago Rey Blanco')
-            self.assertTrue(any('4.º internacional aporta 500' in c.value for c in at.caption))
+            self.assertTrue(any('4.º internacional vale 625' in c.value for c in at.caption))
             self.assertFalse(at.checkbox(key='consulta_detalle_deportivo').value)
 
     def test_nacimiento_pendiente_abre_editor_unico_de_la_ficha_seleccionada(self):

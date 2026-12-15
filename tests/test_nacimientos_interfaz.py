@@ -7,6 +7,8 @@ from sqlalchemy import create_engine,event,text
 from streamlit.testing.v1 import AppTest
 from app import datos,gestion_deportistas as g,acceso
 from services import deportistas as s
+from services import nacimientos
+import pandas as pd
 from test_gestion_interfaz import SCRIPT
 
 
@@ -40,7 +42,49 @@ class NacimientosConsecutivos(unittest.TestCase):
     def iniciar(self):
         self.at.run()
         self.at.button(key='gestion_completar_nacimientos').click().run()
+        self.at.radio(key='gestion_carga_nacimientos_supabase').set_value('Una ficha cada vez').run()
         self.assertEqual(len(self.at.exception),0)
+
+    def test_tabla_por_defecto_no_escribe_y_solo_guarda_celdas_completadas(self):
+        def editar(marco,**kwargs):
+            self.assertEqual(kwargs['num_rows'],'fixed')
+            marco=marco.copy()
+            marco.loc['TEMP-A','Fecha de nacimiento']=pd.Timestamp('2011-04-05')
+            return marco
+        def guardar(proveedor,cambios):
+            self.assertEqual(proveedor,'supabase')
+            self.assertEqual(cambios,[dict(dni='TEMP-A',nacimiento=date(2011,4,5))])
+            self.fichas['TEMP-A']['fecha_nacimiento']=date(2011,4,5)
+            return dict(actualizadas=1,cerradas=[],incidencias=[])
+        self.at.run()
+        with patch.object(nacimientos,'guardar_en_proveedor',side_effect=guardar) as guardado:
+            self.at.button(key='gestion_completar_nacimientos').click().run()
+            self.assertEqual(self.at.radio(key='gestion_carga_nacimientos_supabase').value,'Tabla por lotes')
+            self.assertEqual(len(self.at.date_input),0)
+            guardado.assert_not_called()
+            with patch.object(g.st,'data_editor',side_effect=editar):
+                next(b for b in self.at.button if b.label=='Guardar fechas del lote').click().run()
+            self.assertEqual(len(self.at.exception),0)
+            guardado.assert_called_once()
+            self.assertIsNone(self.fichas['TEMP-B']['fecha_nacimiento'])
+            self.assertTrue(any('1 fechas de nacimiento guardadas' in x.value for x in self.at.success))
+
+    def test_tabla_vacia_y_usuario_consulta_no_guardan(self):
+        self.at.run();self.at.button(key='gestion_completar_nacimientos').click().run()
+        with patch.object(nacimientos,'guardar_en_proveedor') as guardar:
+            next(b for b in self.at.button if b.label=='Guardar fechas del lote').click().run()
+            self.assertTrue(any('No has introducido' in x.value for x in self.at.info))
+            self.m[6].return_value=False
+            next(b for b in self.at.button if b.label=='Guardar fechas del lote').click().run()
+            guardar.assert_not_called()
+
+    def test_tabla_aplica_filtros_de_federacion_y_club(self):
+        self.at.run();self.at.button(key='gestion_completar_nacimientos').click().run()
+        self.at.selectbox(key='gestion_filtro_fed_supabase').set_value(2).run()
+        self.at.selectbox(key='gestion_filtro_club_supabase').set_value(2).run()
+        with patch.object(g.st,'data_editor',side_effect=lambda marco,**kwargs:marco) as editor:
+            self.at.run()
+        self.assertEqual(list(editor.call_args.args[0].index),['TEMP-C'])
 
     def guardar(self):
         next(b for b in self.at.button if b.label=='Guardar y siguiente').click().run()
