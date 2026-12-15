@@ -2,7 +2,7 @@
 import pandas as pd
 import streamlit as st
 from services import seguimiento
-from services.indice_resultados import COEFICIENTES_CLASE
+from services.indice_resultados import COEFICIENTES_CLASE, desglose
 from app import candidatos
 
 
@@ -10,10 +10,11 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     st.subheader('Explorar regatistas')
     # La base ordena antes del límite; no reordenar aquí un subconjunto alfabético.
     with st.expander('Cómo se ordenan los resultados'):
-        st.write('Cada resultado recibe 1.000 puntos de índice si es internacional, 100 si es nacional y 10 si es autonómico, multiplicados por el coeficiente de su clase y divididos entre la raíz cuadrada del puesto general. Después se eligen los tres mejores, que aportan el 100 %, 50 % y 25 % de su valor.')
+        st.write('Cada resultado recibe 1.000 puntos si es internacional, 100 si es nacional y 10 si es autonómico, multiplicados por el coeficiente de su clase y divididos entre la raíz cuadrada del puesto general. Los top 10 nacionales e internacionales reciben un multiplicador ×1,25.')
+        st.write('El índice es el 70 % del mejor resultado más el 30 % de la media de todos los resultados nacionales e internacionales en la selección. Cuando no hay resultados de esos niveles, se utilizan los autonómicos. El número de participaciones no suma puntos por sí mismo.')
         st.write('Coeficientes de clase: '+' · '.join(f'{clase} ×{coef:g}' for clase,coef in COEFICIENTES_CLASE.items())+'. Las clases sin coeficiente específico usan ×1.')
         st.write('En empate se compara el mejor resultado individual, después el mejor puesto internacional, nacional y autonómico, y finalmente la fecha más reciente. Si persiste, se usa un identificador estable sin atribuir superioridad deportiva.')
-        st.caption('Ejemplo en Optimist: un 4.º internacional aporta 500; en 420, 1.000; en ILCA 6, 1.500. A igual clase y puesto, un resultado internacional vale diez veces uno nacional. No se suman los puntos publicados por regatas distintas. Las participaciones sin puesto no puntúan.')
+        st.caption('Ejemplo en Optimist: un 4.º internacional vale 625 con el refuerzo top 10; en 420, 1.250; en ILCA 6, 1.875. A igual clase y puesto, un resultado internacional vale diez veces uno nacional. No se suman los puntos publicados por regatas distintas. Las participaciones sin puesto no puntúan.')
     contexto=('Desde '+desde.strftime('%d/%m/%Y')) if desde else 'Todo el historial'
     st.caption(contexto+' hasta '+fecha.strftime('%d/%m/%Y')+' · '+(', '.join(clases) if clases else 'Todas las clases')+'.')
     st.caption(f'{len(filas)} fichas · {sum(p.get("fecha_nacimiento") is None for p in filas)} sin fecha de nacimiento. Selecciona debajo un regatista para abrir su historial.')
@@ -55,9 +56,35 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
     with st.expander('Ver tabla de resultados'):
         st.dataframe(marco,hide_index=True,width='stretch',column_order=columnas,
             column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
-                help='Tres mejores resultados ponderados por nivel, clase y puesto dentro del periodo y las clases seleccionados.')})
+                help='70 % del mejor resultado + 30 % de la media; pesos de nivel y clase, refuerzo top 10 y filtros actuales.')})
     st.caption('El índice, los recuentos y los mejores puestos usan el periodo y las clases seleccionados. Cada competición cuenta una vez por regatista; en dobles ambos miembros comparten el resultado. Es un orden de resultados registrados, no una estimación del talento: no ajusta por edad, tamaño de flota ni calidad de participantes. Usa los años de nacimiento para comparar edades similares.')
     return filas
+
+
+def mostrar_desglose(contenido,fecha,*,desde=None,clases=()):
+    calculo=desglose(contenido['resultados'],fecha,desde=desde,clases=clases)
+    with st.expander('Desglose del índice de resultados',expanded=True):
+        contexto=('Desde '+desde.strftime('%d/%m/%Y')) if desde else 'Todo el historial'
+        st.caption(contexto+' hasta '+fecha.strftime('%d/%m/%Y')+' · '+(', '.join(clases) if clases else 'Todas las clases'))
+        st.markdown(f"**Índice: {calculo['indice']:.2f}** = 70 % × {calculo['mejor']:.2f} (mejor) + 30 % × {calculo['media']:.2f} (media).")
+        st.caption(f"{calculo['valorados']} resultados valorados. Cada competición cuenta una vez por deportista, aunque figure en varias unidades.")
+        if not calculo['valorados']:
+            st.info('No hay resultados con nivel y puesto válidos para calcular el índice en esta selección.');return
+        if calculo['solo_autonomicos']:
+            st.caption('Se utilizan resultados autonómicos porque no hay nacionales o internacionales válidos en esta selección.')
+        else:
+            st.caption('Los autonómicos se conservan en el historial y los recuentos; la puntuación usa los nacionales e internacionales. Los top 10 de estos niveles llevan ×1,25.')
+        marco=pd.DataFrame([{'Competición':r.get('competicion') or 'Sin nombre','Fecha':r['fecha_inicio'],
+            'Clase':r['clase'],'Nivel':r['nivel'],'Puesto':r['puesto'],'Peso de nivel':r['peso_nivel'],
+            'Coeficiente de clase':r['coeficiente'],'Refuerzo top 10':r['refuerzo'],
+            'Valor del resultado':r['valor'],'En el índice':'Sí' if r['incluido'] else 'No',
+            'Aporta por mejor':r['aportacion_mejor'],'Aporta a la media':r['aportacion_media'],
+            'Aportación total':r['aportacion']} for r in calculo['resultados']])
+        st.dataframe(marco,hide_index=True,width='stretch',column_config={
+            'Fecha':st.column_config.DateColumn(format='DD/MM/YYYY'),
+            **{col:st.column_config.NumberColumn(format='%.2f') for col in ('Valor del resultado',
+                'Aporta por mejor','Aporta a la media','Aportación total')}})
+        st.caption('La suma de las aportaciones da el índice. Se calcula con precisión completa y se muestran dos decimales; no es una puntuación ajustada por edad.')
 
 
 def mostrar_resumen(contenido,fecha):

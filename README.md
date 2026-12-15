@@ -736,9 +736,19 @@ aplican antes del límite de 500 fichas y se conservan al guardar. La revisión
 de duplicados está en esta misma pantalla. Ya no hay una ventana independiente
 de Calidad de fichas. El acceso desde la consulta individual sigue abriendo
 directamente el mismo formulario, sin depender del límite del listado.
-No hay un segundo formulario específico de nacimiento.
-El botón **Completar fechas de nacimiento** utiliza ese mismo editor para
-trabajar con una cola de fichas sin nacimiento. Conserva los filtros por club y
+El botón **Completar fechas de nacimiento** abre un flujo integrado en esta misma
+pantalla. Por defecto muestra una **Tabla por lotes**, filtrada por federación,
+club y búsqueda, con hasta 500 fichas pendientes. Se pueden introducir o pegar
+fechas completas; solo se guarda la columna de nacimiento y las celdas vacías
+siguen pendientes. **Guardar fechas del lote** valida todas las fechas antes de
+escribir: rechaza fechas futuras, anteriores a 1900, posteriores a una regata
+registrada, fichas eliminadas o fechas ya completadas por otra sesión.
+Un conflicto impide todo el lote y señala la ficha afectada. El guardado del lote
+y los cierres por edad compatibles forman una única transacción. Las unidades
+con resultados incompatibles con la edad conservan su historial y dejan un aviso.
+
+La opción **Una ficha cada vez** conserva el editor individual y la cola de
+fichas sin nacimiento. Conserva los filtros por club y
 federación; **Guardar y siguiente** guarda la ficha y avanza al siguiente
 pendiente. **Dejar para después** no escribe nada y permite retomar las fichas
 aplazadas. Las aplazadas se excluyen antes del límite de consulta, de modo que no
@@ -753,7 +763,7 @@ historial. El DNI provisional no impide completar el nacimiento.
 Al cambiar o añadir el nacimiento se invalidan las lecturas y se vuelve a
 comprobar el cierre por edad del proveedor seleccionado en el siguiente rerun,
 aunque ya se hubiera comprobado ese día. El cierre es una transacción posterior
-al guardado: si no puede comprobarse, la fecha permanece guardada y se muestra un
+al guardado individual (el lote lo integra en su propia transacción): si no puede comprobarse, la fecha permanece guardada y se muestra un
 aviso. Solo se cierran unidades abiertas cuyo límite haya vencido y cuyo inicio
 y resultados sean compatibles. No se programan fechas futuras ni se modifican
 los cierres manuales existentes.
@@ -913,18 +923,27 @@ El orden inicial es **Resultados ponderados**, dentro de todo el historial duran
 las pruebas. También se puede elegir cinco años, 24 meses o el año de consulta. El índice
 se calcula exclusivamente sobre resultados del periodo y las clases seleccionados:
 
-- Valor por regata: peso del nivel dividido entre la raíz cuadrada del puesto
-  general. Pesos iniciales: internacional 1.000, nacional 100, autonómico 10.
-- Aportan los tres mejores valores, con factores 1, 0,5 y 0,25. Una cuarta regata
-  puede mejorar el índice reemplazando una de las anteriores, pero no se suma.
+- Valor por regata: peso del nivel × coeficiente de clase × refuerzo top 10,
+  dividido entre la raíz cuadrada del puesto general. Pesos: internacional
+  1.000, nacional 100, autonómico 10. Coeficientes: Optimist ×1; ILCA 4 ×1,5;
+  420/29er ×2; ILCA 6/7, 470, 49er/FX y Nacra 17 ×3; otras clases ×1.
+- El refuerzo es ×1,25 para los puestos 1–10 nacionales e internacionales; ×1
+  en los demás casos. El índice es **70 % del mejor valor + 30 % de la media de
+  todos los resultados nacionales e internacionales válidos**. Si no existen
+  resultados válidos de esos niveles en la selección, se usan los autonómicos.
+  Repetir participaciones con el mismo rendimiento no aumenta la puntuación.
 - En empate: mejor valor individual, mejor puesto internacional, nacional,
   autonómico y fecha más reciente. El identificador deshace un empate persistente
   únicamente para mantener estable la lista, sin significado deportivo.
 - Cada competición cuenta una vez por persona, aunque tenga varias unidades.
   Ambos miembros de una embarcación comparten resultado. Sin puesto no se puntúa.
 
-Un 4.º internacional aporta 500, un 1.º nacional 100 y un 1.º autonómico 10 antes
-del factor por orden. No se usan los puntos publicados por regatas distintas como
+La tarjeta muestra el índice y la pestaña **Resultados deportivos** presenta su
+desglose, con el mismo periodo y clases de la búsqueda: pesos, coeficientes,
+refuerzo, valor y aportaciones del mejor resultado y de la media. La suma de
+aportaciones reproduce el índice. La fórmula, los ejemplos y sus limitaciones
+se documentan en [Índice de resultados](docs/indice_resultados.md).
+No se usan los puntos publicados por regatas distintas como
 una escala común. El índice es una propuesta de ordenación descriptiva, no un
 modelo validado de talento: no ajusta por edad, tamaño de flota ni nivel real de
 los rivales. Las fichas sin resultados quedan visibles con índice cero.
@@ -1009,9 +1028,10 @@ antropométricas y los informes existentes siguen disponibles.
 La fecha inicial de evaluación es la última regata registrada de las procedencias
 seleccionadas, hasta la fecha de consulta. Esto permite explorar archivos históricos;
 para valorar una convocatoria actual se debe cambiar explícitamente esa fecha.
-El índice utiliza los tres mejores resultados del periodo (100 %, 50 %, 25 %):
-1.000/100/10 según nivel internacional/nacional/autonómico, dividido entre la raíz
-del puesto. No corrige tamaño de flota, calidad de rivales ni oportunidades de competir.
+El índice utiliza la misma [fórmula de mejor resultado y media](docs/indice_resultados.md)
+que la consulta, aplicada dentro de cada grupo de procedencia y edad, con los
+coeficientes de clase y el refuerzo top 10. No corrige tamaño de flota, calidad
+de rivales ni oportunidades de competir.
 La consulta agrega resultados y última medición en una lectura, sin consultas por ficha.
 Estas pantallas son de lectura y no requieren una migración.
 

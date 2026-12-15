@@ -2,7 +2,7 @@
 from datetime import date
 from sqlalchemy import Date, text, bindparam
 from database import queries
-from services.indice_resultados import coeficiente_sql
+from services.indice_resultados import coeficiente_sql, PESO_MEJOR, PESO_MEDIA, REFUERZO_TOP10
 
 
 def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
@@ -74,6 +74,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         parametros['nivel']=nivel
     coeficiente, pesos_clase = coeficiente_sql()
     parametros.update(pesos_clase)
+    parametros.update(indice_peso_mejor=PESO_MEJOR,indice_peso_media=PESO_MEDIA,indice_top10=REFUERZO_TOP10)
+    elegible="CASE WHEN valor>0 AND (hay_superiores=0 OR nivel IN ('Nacional','Internacional')) THEN valor END"
     sql = ("""
         WITH resultados AS (
             SELECT fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,
@@ -90,10 +92,13 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         ), valorados AS (
             SELECT *, CASE WHEN puesto>0 THEN
                 (CASE nivel WHEN 'Internacional' THEN 1000.0 WHEN 'Nacional' THEN 100.0
-                 WHEN 'Autonomico' THEN 10.0 ELSE 0 END) * coeficiente_clase / SQRT(puesto) ELSE 0 END AS valor
+                 WHEN 'Autonomico' THEN 10.0 ELSE 0 END) * coeficiente_clase
+                 * (CASE WHEN nivel IN ('Nacional','Internacional') AND puesto<=10 THEN :indice_top10 ELSE 1.0 END)
+                 / SQRT(puesto) ELSE 0 END AS valor
             FROM resultados
         ), ordenados AS (
-            SELECT *, ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY valor DESC, fecha_inicio DESC, id_competicion) AS orden_resultado
+            SELECT *, MAX(CASE WHEN nivel IN ('Nacional','Internacional') AND valor>0 THEN 1 ELSE 0 END)
+                OVER (PARTITION BY dni_deportista) AS hay_superiores
             FROM valorados
         ), resumen AS (
             SELECT dni_deportista, COUNT(*) AS participaciones,
@@ -103,9 +108,10 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                 MIN(CASE WHEN nivel='Internacional' THEN puesto END) AS mejor_internacional,
                 MIN(CASE WHEN nivel='Autonomico' THEN puesto END) AS mejor_autonomico,
                 MAX(fecha_inicio) AS ultima_regata,
-                MAX(valor) AS mejor_valor,
-                SUM(CASE orden_resultado WHEN 1 THEN valor WHEN 2 THEN valor*0.5 WHEN 3 THEN valor*0.25 ELSE 0 END) AS indice_resultados,
-                SUM(CASE WHEN orden_resultado<=3 AND valor>0 THEN 1 ELSE 0 END) AS resultados_valorados
+                MAX("""+elegible+""") AS mejor_valor,
+                COALESCE(MAX("""+elegible+""")*:indice_peso_mejor+
+                    AVG("""+elegible+""")*:indice_peso_media,0) AS indice_resultados,
+                COUNT("""+elegible+""") AS resultados_valorados
             FROM ordenados GROUP BY dni_deportista
         ), clases AS (
             SELECT fp.dni_deportista,

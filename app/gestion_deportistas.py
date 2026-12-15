@@ -1,5 +1,7 @@
 """Formularios de alta y edición. Solo envían cambios al pulsar Guardar."""
 from datetime import date
+from datetime import datetime
+import hashlib
 
 import streamlit as st
 import pandas as pd
@@ -41,6 +43,7 @@ def _aplazar_nacimiento(proveedor,dni):
 
 def _retomar_nacimientos(proveedor):
     st.session_state['gestion_aplazadas_'+proveedor]=[]
+    st.session_state['gestion_carga_nacimientos_'+proveedor]='Una ficha cada vez'
     _limpiar_editor()
 
 
@@ -196,6 +199,49 @@ def buscar_fichas(proveedor, motor, lectura, clubes, federaciones):
     return filas
 
 
+def tabla_nacimientos(proveedor,personas,pantalla):
+    from app import acceso
+    from services import nacimientos
+    filas=[p for p in personas if p.get('fecha_nacimiento') is None]
+    if not filas:
+        st.success('No quedan fechas pendientes en este grupo.');return
+    st.caption('Introduce o pega las fechas confirmadas en la columna Fecha de nacimiento. Las celdas vacías seguirán pendientes. Guarda el lote antes de cambiar los filtros.')
+    marco=pd.DataFrame([{'Identificador':p['dni'],'Regatista':p['nombre']+' '+p['apellidos'],
+        'Federación':p.get('federacion') or 'Sin federación','Club':p.get('club') or 'Sin club'} for p in filas]).set_index('Identificador',drop=False)
+    marco['Fecha de nacimiento']=pd.Series(pd.NaT,index=marco.index,dtype='datetime64[ns]')
+    contexto=hashlib.sha256('|'.join(marco.index).encode()).hexdigest()[:16]
+    clave=f'gestion_lote_nacimiento_{proveedor}_{contexto}_{st.session_state.get("gestion_version",0)}'
+    with st.form('gestion_form_lote_nacimientos'):
+        editadas=st.data_editor(marco,key=clave,hide_index=True,num_rows='fixed',width='stretch',
+            disabled=['Identificador','Regatista','Federación','Club'],column_config={
+                'Fecha de nacimiento':st.column_config.DateColumn(format='DD/MM/YYYY',
+                    min_value=date(1900,1,1),max_value=date.today())})
+        guardar=st.form_submit_button('Guardar fechas del lote',type='primary')
+    if not guardar:return
+    acceso.exigir_edicion()
+    cambios=[]
+    for dni,fecha in editadas['Fecha de nacimiento'].items():
+        if pd.isna(fecha):continue
+        if isinstance(fecha,datetime):fecha=fecha.date()
+        if dni not in marco.index:
+            st.error('La selección cambió. Recarga el listado antes de guardar.');return
+        cambios.append(dict(dni=dni,nacimiento=fecha))
+    if not cambios:
+        st.info('No has introducido ninguna fecha. Las fichas siguen pendientes.');return
+    try:
+        resultado=nacimientos.guardar_en_proveedor(proveedor,cambios)
+    except (deportistas.ValidacionError,deportistas.ConflictoError) as error:
+        st.error(str(error));return
+    except ERRORES_CONEXION:
+        st.error('No se pudo confirmar el guardado. Recarga los datos antes de reintentar.');return
+    st.session_state['lecturas']={}
+    st.session_state.pop('edad_revisada_'+proveedor,None)
+    _limpiar_editor()
+    st.session_state['gestion_guardado']=f"{resultado['actualizadas']} fechas de nacimiento guardadas. {len(resultado['cerradas'])} unidades cerradas por edad."
+    st.session_state['gestion_incidencias_nacimientos']=resultado['incidencias']
+    pantalla.empty();st.rerun()
+
+
 def mostrar(proveedor, motor, lectura):
     pantalla=st.empty()
     with pantalla.container():
@@ -218,6 +264,8 @@ def _mostrar(proveedor,motor,lectura,pantalla):
     mensaje = st.session_state.pop("gestion_guardado", None)
     if mensaje:
         st.success(mensaje)
+    for incidencia in st.session_state.pop('gestion_incidencias_nacimientos',[]):
+        st.warning(incidencia)
     error=st.session_state.pop('gestion_error',None)
     if error:st.error(error)
     mensaje_guardado()
@@ -251,6 +299,11 @@ def _mostrar(proveedor,motor,lectura,pantalla):
             if not personas:
                 return
             if completando:
+                carga=st.radio('Cómo completar las fechas',['Tabla por lotes','Una ficha cada vez'],
+                    key='gestion_carga_nacimientos_'+proveedor,horizontal=True)
+                if carga=='Tabla por lotes':
+                    tabla_nacimientos(proveedor,personas,pantalla)
+                    return
                 aplazadas=set(st.session_state.get('gestion_aplazadas_'+proveedor,[]))
                 personas=[p for p in personas if p.get('fecha_nacimiento') is None and p['dni'] not in aplazadas]
                 if not personas:

@@ -68,7 +68,7 @@ def mostrar(proveedor,fecha,motor,lectura):
     st.caption(f"{len({v['dni'] for v in propuestas})} regatistas con evidencias compatibles · {sum(v['estado']=='Por confirmar' for v in propuestas)} perfiles de procedencia con datos por confirmar.")
     st.caption('Se comparan por separado las clases de procedencia y las franjas de dos años. Una persona puede aparecer en varias procedencias. Los datos ausentes se mantienen pendientes.')
     with st.expander('Criterio del orden'):
-        st.write('Índice por resultado: 1.000 internacional, 100 nacional o 10 autonómico, multiplicado por el coeficiente de la clase y dividido entre la raíz del puesto. Después se eligen los tres mejores, que aportan 100 %, 50 % y 25 %. Los empates usan mejor resultado y fecha reciente. No ajusta por tamaño de flota ni calidad de rivales.')
+        st.write('Índice por resultado: 1.000 internacional, 100 nacional o 10 autonómico, multiplicado por el coeficiente de la clase y dividido entre la raíz del puesto. Los top 10 nacionales e internacionales llevan ×1,25. El índice final es el 70 % del mejor resultado más el 30 % de la media de todos los nacionales e internacionales; si no hay, se usan los autonómicos. Los empates usan mejor resultado y fecha reciente. No ajusta por tamaño de flota ni calidad de rivales.')
         from services.indice_resultados import COEFICIENTES_CLASE
         st.caption('Coeficientes: '+' · '.join(f'{clase} ×{coef:g}' for clase,coef in COEFICIENTES_CLASE.items())+'. Otras clases: ×1.')
     disponibles={}
