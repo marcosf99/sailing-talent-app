@@ -103,19 +103,24 @@ def criterio_inclusion(nivel):
             "codigo_pais_vela": "ESP"}
 
 
-def evaluar_seleccion(nivel, posicion_general=None, numero_vela=None):
+def evaluar_seleccion(nivel, posicion_general=None, numero_vela=None, *, criterio=None):
     """Devuelve TRUE/FALSE/NULL; NULL exige revisión y no significa excluido.
 
     ESP se busca como código, admitiendo ESP123 y ESP-123, sin aceptar DESP o
     ESPECIAL. El criterio es de la embarcación, no de cada miembro del equipo.
     """
     nivel = _nivel(nivel)
+    politica=criterio or criterio_inclusion(nivel)
+    if politica.get('version') not in (1,2) or politica.get('codigo_pais_vela')!='ESP':
+        raise ValidacionError('El criterio guardado necesita una versión compatible antes de revisar esta clasificación.')
     posicion = _entero(posicion_general, "posicion_general", opcional=True)
     vela = _texto(numero_vela, "numero_vela", 100)
     if nivel != "Internacional" and posicion is None:
         return {"cumple_criterio": None, "motivo_seleccion": "Falta confirmar la posición general."}
-    corte = 40 if nivel == "Autonomico" else 80
-    if nivel != "Internacional" and posicion > corte:
+    corte = politica.get('posicion_maxima')
+    if corte is not None and (type(corte) is not int or corte<1):
+        raise ValidacionError('El corte de posiciones guardado no es válido.')
+    if nivel != "Internacional" and corte is not None and posicion > corte:
         return {"cumple_criterio": False, "motivo_seleccion": f"Posición {posicion}; fuera del corte hasta {corte}."}
     if vela is None:
         return {"cumple_criterio": None, "motivo_seleccion": "Falta el número de vela para comprobar ESP."}
@@ -128,7 +133,7 @@ def evaluar_seleccion(nivel, posicion_general=None, numero_vela=None):
     if nivel == "Internacional":
         return {"cumple_criterio": True, "motivo_seleccion": "ESP en el número de vela: se selecciona toda la tripulación."}
     return {"cumple_criterio": True,
-            "motivo_seleccion": f"ESP; posición {posicion}; corte hasta {corte}, incluidos los empates."}
+            "motivo_seleccion": f"ESP; posición {posicion}; "+(f"corte hasta {corte}, incluidos los empates." if corte is not None else 'sin corte de posición.')}
 
 
 def validar_importacion(campos):
@@ -208,7 +213,7 @@ def _validar_participante(campos, orden):
     return salida
 
 
-def preparar_filas(filas, nivel, numero_tripulantes):
+def preparar_filas(filas, nivel, numero_tripulantes, *, criterio=None):
     """Normaliza la entrada sin modificarla ni descartar filas de la fuente."""
     nivel = _nivel(nivel)
     _entero(numero_tripulantes, 'numero_tripulantes', maximo=32767)
@@ -238,7 +243,7 @@ def preparar_filas(filas, nivel, numero_tripulantes):
         if pais is not None and not re.fullmatch('[A-Z]{3}', pais):
             raise ValidacionError("El código de país debe tener tres letras mayúsculas.")
         # El código de una columna separada nunca sustituye el ESP del número de vela.
-        seleccion = evaluar_seleccion(nivel, datos_fila['posicion_general'], datos_fila['numero_vela_original'])
+        seleccion = evaluar_seleccion(nivel, datos_fila['posicion_general'], datos_fila['numero_vela_original'],criterio=criterio)
         miembros = fila.get('participantes', [])
         if not isinstance(miembros, list) or len(miembros) > 32767:
             raise ValidacionError("La tripulación debe ser una lista válida.")
@@ -285,7 +290,18 @@ def _editable(conexion, identificador):
 def _guardar_filas(conexion, imp, filas):
     if datos.listar_filas(conexion, imp['id_importacion']):
         raise ConflictoError("La importación ya tiene filas. No se sobrescribe una revisión existente.")
-    preparadas = preparar_filas(filas, imp['nivel'], imp['numero_tripulantes'])
+    preparadas = preparar_filas(filas, imp['nivel'], imp['numero_tripulantes'],criterio=imp.get('criterio_inclusion'))
+    from database import formato_importaciones as formato
+    compacto=formato.simplificado(conexion)
+    estructura=dict(imp.get('estructura_fuente') or {})
+    if compacto:
+        if not estructura:
+            estructura=datos.obtener_importacion(conexion,imp['id_importacion'])['estructura_fuente']
+        for item in preparadas:
+            item['fila']['datos_originales']=formato.compactar(item['fila']['datos_originales'],estructura)
+        from sqlalchemy import JSON,bindparam,text
+        conexion.execute(text('UPDATE public.documento_clasificacion SET estructura_fuente=:estructura WHERE id_importacion=:id')
+            .bindparams(bindparam('estructura',type_=JSON())),dict(id=imp['id_importacion'],estructura=estructura))
     # Solo equivalencias persistentes confirmadas o nombre canónico exacto.
     # Las abreviaturas ambiguas siguen necesitando decisión del usuario.
     from services.revision_participantes import normalizar
@@ -364,8 +380,9 @@ def obtener_borrador(engine, identificador):
         imp = datos.obtener_importacion(conexion, identificador)
         if imp is None:
             return None
-        return {'importacion': imp, 'filas': datos.listar_filas(conexion, identificador),
-                'participantes': datos.listar_participantes(conexion, identificador),
+        participantes=datos.listar_participantes(conexion, identificador)
+        return {'importacion': imp, 'filas': datos.listar_filas(conexion, identificador,importacion=imp,participantes=participantes),
+                'participantes': participantes,
                 'coincidencias': datos.listar_coincidencias(conexion, identificador)}
 
 
@@ -386,11 +403,13 @@ def _bloquear_participante(conexion, identificador):
     imp = _editable(conexion, p['id_importacion'])
     # Volver a leer después del bloqueo para no trabajar con una identidad antigua.
     p = datos.contexto_participante(conexion, identificador)
-    if p is None or p['estado_fila'] in ('importada', 'excluida') or not p['cumple_criterio']:
+    if p is None:
         raise ValidacionError("Solo se pueden revisar participantes de filas seleccionadas y pendientes.")
-    seleccion = evaluar_seleccion(imp['nivel'], p['posicion_general'], p['numero_vela_original'])
+    seleccion = evaluar_seleccion(imp['nivel'], p['posicion_general'], p['numero_vela_original'],criterio=imp.get('criterio_inclusion'))
     if seleccion['cumple_criterio'] is not True:
         raise ValidacionError(seleccion['motivo_seleccion'])
+    if p['estado_fila'] in ('importada', 'excluida') or not p['cumple_criterio']:
+        raise ValidacionError("Solo se pueden revisar participantes de filas seleccionadas y pendientes.")
     return p
 
 

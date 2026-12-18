@@ -23,8 +23,9 @@ def _contenido(c, identificador, bloquear=False):
     imp = base._editable(c, identificador) if bloquear else datos.obtener_importacion(c, identificador)
     if imp is None:
         raise ValidacionError('El borrador ya no existe.')
-    return {'importacion': imp, 'filas': datos.listar_filas(c, identificador),
-            'participantes': datos.listar_participantes(c, identificador)}
+    participantes=datos.listar_participantes(c, identificador)
+    return {'importacion': imp, 'filas': datos.listar_filas(c, identificador,importacion=imp,participantes=participantes),
+            'participantes': participantes}
 
 
 def _pendientes(contenido):

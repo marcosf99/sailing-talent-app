@@ -40,7 +40,8 @@ class AltasAutomaticas(unittest.TestCase):
         self.assertEqual(self.aplicar(),{'creados':2,'resultados_incorporados':2})
         with self.engine.connect() as c:
             self.assertEqual(c.execute(text('SELECT count(*) FROM deportista')).scalar_one(),4)
-            self.assertGreater(c.execute(text("SELECT count(*) FROM coincidencia_propuesta WHERE estado_revision='rechazada'")).scalar_one(),0)
+            self.assertEqual(c.execute(text("SELECT count(*) FROM decision_identidad WHERE estado_revision='aceptada'")).scalar_one(),2)
+            self.assertEqual(c.execute(text("SELECT count(*) FROM decision_identidad WHERE estado_revision='rechazada'")).scalar_one(),0)
         b=base.obtener_borrador(self.engine,self.ident)
         self.assertTrue(all(p['dni_deportista_confirmado'].startswith('TEMP-') for p in b['participantes']))
         self.assertTrue(all('umbral 0.75' in p['observaciones_revision'] for p in b['participantes']))

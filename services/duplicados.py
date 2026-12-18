@@ -8,6 +8,7 @@ import json
 from sqlalchemy import Date, JSON, Numeric, bindparam, text
 from sqlalchemy.exc import IntegrityError
 from database import importaciones as datos
+from database import formato_importaciones as formato
 from services import revision_participantes as revision
 from services.deportistas import ValidacionError, ConflictoError
 
@@ -70,7 +71,9 @@ def _snapshot(c,origen,destino,bloquear=False):
         raise ConflictoError('Una de las fichas ya no existe. Actualiza la revisión.')
     relaciones={}
     for tabla,campo in RELACIONES.items():
-        filas=[dict(r) for r in c.execute(text(f'SELECT * FROM public.{tabla} WHERE {campo} IN (:origen,:destino)'+bloqueo),parametros).mappings()]
+        fisica='decision_identidad' if tabla=='coincidencia_propuesta' and formato.simplificado(c) else tabla
+        filas=[dict(r) for r in c.execute(text(f'SELECT * FROM public.{fisica} WHERE {campo} IN (:origen,:destino)'+bloqueo),parametros).mappings()]
+        if fisica=='decision_identidad':filas=[dict(r,indice_similitud=None) for r in filas]
         relaciones[tabla]=sorted(filas,key=lambda r:json.dumps(r,sort_keys=True,default=str))
     if bloquear:
         # La FK de participa_en toma un bloqueo sobre la unidad. Bloquear estas
@@ -203,16 +206,26 @@ def unir(engine,origen,destino,version,motivo,*,confirmar=False):
                         dict(destino=destino,club=original['id_club'],nombre=nombre,normal=revision.memoria.clave(nombre)))
             # El índice parcial permite solo una propuesta aceptada por aparición.
             # Liberarla dentro de la transacción antes de trasladar la aceptación.
-            c.execute(text("UPDATE public.coincidencia_propuesta SET estado_revision='pendiente' WHERE dni_deportista=:origen AND estado_revision='aceptada'"),parametros)
+            compacto=formato.simplificado(c)
+            tabla_decision='decision_identidad' if compacto else 'coincidencia_propuesta'
+            liberada='rechazada' if compacto else 'pendiente'
+            c.execute(text(f"UPDATE public.{tabla_decision} SET estado_revision='{liberada}' WHERE dni_deportista=:origen AND estado_revision='aceptada'"),parametros)
             for r in snapshot['relaciones']['coincidencia_propuesta']:
                 if r['dni_deportista']!=origen:continue
+                if compacto:
+                    c.execute(text('''INSERT INTO public.decision_identidad
+                        (id_participante_importado,dni_deportista,motivos,estado_revision,revisado_en)
+                        VALUES (:id,:destino,:motivos,:estado,:revisado)
+                        ON CONFLICT (id_participante_importado,dni_deportista) DO NOTHING'''),
+                        dict(destino=destino,id=r['id_participante_importado'],motivos=r['motivos'],estado=r['estado_revision'],revisado=r['revisado_en']))
+                    continue
                 c.execute(text('''INSERT INTO public.coincidencia_propuesta
                     (id_participante_importado,dni_deportista,indice_similitud,motivos,estado_revision,revisado_en)
                     VALUES (:id,:destino,:indice,:motivos,:estado,:revisado)
                     ON CONFLICT (id_participante_importado,dni_deportista) DO NOTHING''').bindparams(bindparam('indice',type_=Numeric())),
                     dict(destino=destino,id=r['id_participante_importado'],indice=r['indice_similitud'],motivos=r['motivos'],estado=r['estado_revision'],revisado=r['revisado_en']))
-            c.execute(text('DELETE FROM public.coincidencia_propuesta WHERE dni_deportista=:origen'),parametros)
-            c.execute(text('''UPDATE public.coincidencia_propuesta SET estado_revision='aceptada',revisado_en=CURRENT_TIMESTAMP
+            c.execute(text(f'DELETE FROM public.{tabla_decision} WHERE dni_deportista=:origen'),parametros)
+            c.execute(text(f'''UPDATE public.{tabla_decision} SET estado_revision='aceptada',revisado_en=CURRENT_TIMESTAMP
                 WHERE dni_deportista=:destino AND id_participante_importado IN
                 (SELECT id_participante_importado FROM public.participante_importado
                     WHERE dni_deportista_confirmado=:destino)'''),parametros)

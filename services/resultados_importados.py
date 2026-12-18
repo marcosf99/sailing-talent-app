@@ -39,9 +39,9 @@ def incidencias(revision, fila):
     miembros = miembros_fila(revision, fila)
     errores = []
     if fila['cumple_criterio'] is not True or fila['estado'] == 'excluida':
-        errores.append('Fuera del criterio de selección.')
+        errores.append('Fuera del criterio de selección: '+fila.get('motivo_seleccion','solo embarcaciones ESP dentro del corte.'))
     elif base.evaluar_seleccion(revision['importacion']['nivel'], fila['posicion_general'],
-                               fila.get('numero_vela_original'))['cumple_criterio'] is not True:
+                               fila.get('numero_vela_original'),criterio=revision['importacion'].get('criterio_inclusion'))['cumple_criterio'] is not True:
         errores.append('La fila no cumple el criterio actual: solo embarcaciones ESP dentro del corte.')
     if fila['posicion_general'] is None or fila['puntos'] is None:
         errores.append('Falta puesto o puntuación.')
@@ -247,8 +247,9 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
     imp = datos.obtener_importacion(conexion, identificador, bloquear=True)
     if imp is None or imp['estado'] not in (*base._EDITABLES, 'completada'):
         raise ConflictoError('Este borrador no admite incorporar resultados.')
-    revision = dict(importacion=imp, filas=datos.listar_filas(conexion, identificador),
-                    participantes=datos.listar_participantes(conexion, identificador))
+    participantes=datos.listar_participantes(conexion,identificador)
+    revision = dict(importacion=imp, filas=datos.listar_filas(conexion, identificador,importacion=imp,participantes=participantes),
+                    participantes=participantes)
     if not isinstance(version, str) or version != version_resultados(revision):
         raise ConflictoError('El borrador cambió desde que lo abriste. Actualiza y revisa de nuevo los resultados.')
     por_id = {f['id_fila']: f for f in revision['filas']}
@@ -311,9 +312,9 @@ def incorporar_en_conexion(conexion, identificador, filas, campos, version):
     datos.guardar_resultados_lote(conexion, nuevos, confirmadas)
     from services import sexo_clasificaciones
     sexo_clasificaciones.completar_en_conexion(conexion, documentos, [f['id_fila'] for f in seleccionadas])
-    pendientes = conexion.execute(text('''SELECT COUNT(*) FROM public.fila_clasificacion
-        WHERE id_importacion=:id AND estado NOT IN ('importada','excluida')
-          AND (cumple_criterio IS TRUE OR cumple_criterio IS NULL)'''), {'id': identificador}).scalar_one()
+    incorporadas={f['id_fila'] for f in seleccionadas}
+    pendientes = sum(f['id_fila'] not in incorporadas and f['estado'] not in ('importada','excluida')
+                     and f['cumple_criterio'] is not False for f in revision['filas'])
     conexion.execute(text('UPDATE public.documento_clasificacion SET estado=:estado WHERE id_importacion=:id'),
                      {'id': identificador, 'estado': 'parcialmente_importada' if pendientes else 'completada'})
     return len(seleccionadas)

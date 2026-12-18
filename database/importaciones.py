@@ -6,6 +6,8 @@ Importar este módulo no carga credenciales ni abre conexiones.
 """
 from sqlalchemy import JSON, Boolean, Date, DateTime, Numeric, bindparam, text
 from datetime import date
+from datetime import datetime
+from database import formato_importaciones as formato
 
 
 _CAMPOS = {
@@ -61,14 +63,29 @@ def insertar(conexion, tabla, datos):
     if set(datos) - set(permitidos):
         raise ValueError("La inserción contiene columnas no admitidas.")
     campos = [c for c in permitidos if c in datos]
+    compacto=formato.simplificado(conexion)
+    if compacto and tabla=='coincidencia_propuesta':
+        # Las sugerencias son resultados del algoritmo, no decisiones duraderas.
+        return datos['dni_deportista']
     if tabla=='documento_clasificacion':
         datos=_campos_documento(datos)
         campos=[c for c in campos if c not in _PROPUESTA]+['datos_regata_propuestos']
+        if compacto:
+            estructura={}
+            for campo in ('mapeo_columnas','fecha_actualizacion_fuente'):
+                valor=datos.pop(campo,None)
+                if valor:estructura[campo]=valor.isoformat() if isinstance(valor,datetime) else valor
+            datos['estructura_fuente']=estructura
+            campos=[c for c in campos if c not in ('mapeo_columnas','fecha_actualizacion_fuente')]+['estructura_fuente']
+    if compacto and tabla=='fila_clasificacion':
+        datos=dict(datos)
+        campos=[c for c in campos if c not in ('codigo_pais_vela','cumple_criterio','motivo_seleccion','incidencias')]
+        if 'estado' in datos:datos['estado']=formato.estado_persistente(datos['estado'])
     sentencia = text(
         "INSERT INTO public." + tabla + " (" + ", ".join(campos) + ") VALUES ("
         + ", ".join(":" + c for c in campos) + ") RETURNING " + _CLAVES[tabla]
     )
-    for campo in (_JSON | {'datos_regata_propuestos'}).intersection(campos):
+    for campo in (_JSON | {'datos_regata_propuestos','estructura_fuente'}).intersection(campos):
         sentencia = sentencia.bindparams(bindparam(campo, type_=JSON(none_as_null=True)))
     for campo in ('puntos', 'indice_similitud'):
         if campo in campos:
@@ -102,6 +119,14 @@ def obtener_importacion(conexion, identificador, bloquear=False):
     fila = conexion.execute(sentencia, {"id": identificador}).mappings().first()
     if not fila:return None
     salida=dict(fila)
+    compacto='estructura_fuente' in salida
+    formato.recordar_formato(conexion,compacto)
+    if compacto:
+        estructura=formato.objeto(salida.get('estructura_fuente'))
+        salida['estructura_fuente']=estructura
+        salida['mapeo_columnas']=estructura.get('mapeo_columnas',{})
+        fecha=estructura.get('fecha_actualizacion_fuente')
+        salida['fecha_actualizacion_fuente']=datetime.fromisoformat(fecha) if fecha else None
     propuesta=salida.pop('datos_regata_propuestos') or {}
     for campo,confirmado in zip(_PROPUESTA,('nombre_confirmado','inicio_confirmado','fin_confirmado','localidad_confirmada')):
         valor=salida.pop(confirmado)
@@ -125,11 +150,38 @@ def listar_importaciones(conexion, limite=50, desplazamiento=0):
         {"limite": limite, "desplazamiento": desplazamiento}).mappings()]
 
 
-def listar_filas(conexion, identificador):
-    return [dict(r) for r in conexion.execute(text("""
+def listar_filas(conexion, identificador, *, importacion=None, participantes=None):
+    filas=[dict(r) for r in conexion.execute(text("""
         SELECT * FROM public.fila_clasificacion
         WHERE id_importacion=:id ORDER BY numero_fila, id_fila
     """).columns(datos_originales=JSON(), cumple_criterio=Boolean(), puntos=Numeric(10, 2)), {"id": identificador}).mappings()]
+    if formato.simplificado(conexion):
+        imp=importacion if importacion is not None else obtener_importacion(conexion,identificador)
+        miembros={}
+        for p in (participantes if participantes is not None else listar_participantes(conexion,identificador)):
+            miembros.setdefault(p['id_fila'],[]).append(p)
+        for fila in filas:_expandir_fila(fila,imp,miembros.get(fila['id_fila'],[]))
+    return filas
+
+
+def _expandir_fila(fila,imp,miembros):
+    from services.importaciones import evaluar_seleccion
+    from services.revision_participantes import estado_fila
+    import re
+    fila['datos_originales']=formato.expandir(fila['datos_originales'],imp.get('estructura_fuente'))
+    criterio=evaluar_seleccion(imp['nivel'],fila['posicion_general'],fila.get('numero_vela_original'),criterio=imp.get('criterio_inclusion'))
+    fila.update(criterio)
+    pais=re.search(r'\b[A-Z]{3}(?=\s*\d)',(fila.get('numero_vela_original') or '').upper())
+    fila['codigo_pais_vela']=pais.group() if pais else None
+    fila['incidencias']=None
+    if fila['estado'] not in ('importada','excluida'):
+        if criterio['cumple_criterio'] is False:fila['estado']='excluida'
+        else:
+            fila['estado'],fila['incidencias']=estado_fila(fila,miembros,imp['numero_tripulantes'])
+            if criterio['cumple_criterio'] is None:
+                fila['estado']='requiere_correccion'
+                fila['incidencias']=' '.join(filter(None,[fila['incidencias'],criterio['motivo_seleccion']]))
+    return fila
 
 
 def listar_participantes(conexion, identificador):
@@ -146,6 +198,11 @@ def listar_participantes(conexion, identificador):
 
 
 def listar_coincidencias(conexion, identificador):
+    if formato.simplificado(conexion):
+        return [dict(r,indice_similitud=None) for r in conexion.execute(text('''SELECT c.*
+            FROM public.decision_identidad c JOIN public.participante_importado p USING(id_participante_importado)
+            JOIN public.fila_clasificacion f USING(id_fila) WHERE f.id_importacion=:id
+            ORDER BY c.id_participante_importado,c.dni_deportista'''),{'id':identificador}).mappings()]
     return [dict(r) for r in conexion.execute(text("""
         SELECT c.* FROM public.coincidencia_propuesta c
         JOIN public.participante_importado p
@@ -158,6 +215,18 @@ def listar_coincidencias(conexion, identificador):
 
 
 def contexto_participante(conexion, identificador):
+    if formato.simplificado(conexion):
+        r=conexion.execute(text('''SELECT p.*,f.id_importacion,f.posicion_general,f.numero_vela_original,
+            i.huella_documento,f.estado AS estado_fila,i.nivel,i.criterio_inclusion,fa.nombre AS federacion_club_identificado
+            FROM public.participante_importado p JOIN public.fila_clasificacion f USING(id_fila)
+            JOIN public.documento_clasificacion i USING(id_importacion)
+            LEFT JOIN public.club c ON c.id_club=p.id_club_identificado
+            LEFT JOIN public.federacion fa ON fa.id_federacion=c.id_federacion
+            WHERE p.id_participante_importado=:id'''),{'id':identificador}).mappings().first()
+        if r is None:return None
+        from services.importaciones import evaluar_seleccion
+        r=dict(r);r.update(evaluar_seleccion(r.pop('nivel'),r['posicion_general'],r['numero_vela_original'],criterio=formato.objeto(r.pop('criterio_inclusion'))))
+        return r
     r = conexion.execute(text("""
         SELECT p.*, f.id_importacion, f.cumple_criterio, f.posicion_general,
                f.numero_vela_original,i.huella_documento,
@@ -211,6 +280,14 @@ def confirmar_identidad(conexion, participante, dni):
         SET dni_deportista_confirmado=:dni, confirmado_en=CURRENT_TIMESTAMP,
             estado='vinculado' WHERE id_participante_importado=:id
     """), {"id": participante, "dni": dni})
+    if formato.simplificado(conexion):
+        conexion.execute(text("UPDATE public.decision_identidad SET estado_revision='rechazada',revisado_en=CURRENT_TIMESTAMP WHERE id_participante_importado=:id AND estado_revision='aceptada' AND dni_deportista<>:dni"),{'id':participante,'dni':dni})
+        conexion.execute(text('''INSERT INTO public.decision_identidad
+            (id_participante_importado,dni_deportista,motivos,estado_revision,revisado_en)
+            VALUES (:id,:dni,'Identidad confirmada','aceptada',CURRENT_TIMESTAMP)
+            ON CONFLICT (id_participante_importado,dni_deportista) DO UPDATE
+            SET estado_revision='aceptada',revisado_en=CURRENT_TIMESTAMP'''),{'id':participante,'dni':dni})
+        return
     # Las propuestas no confirman por sí mismas: solo esta acción explícita lo hace.
     conexion.execute(text("""
         UPDATE public.coincidencia_propuesta
@@ -228,12 +305,21 @@ def actualizar_importacion(conexion, identificador, campos):
     if set(campos) != set(CAMPOS_IMPORTACION):
         raise ValueError("Se requieren los campos completos de la importación.")
     campos=_campos_documento(campos)
+    if formato.simplificado(conexion):
+        anterior=obtener_importacion(conexion,identificador)
+        estructura=dict(anterior['estructura_fuente'])
+        for campo in ('mapeo_columnas','fecha_actualizacion_fuente'):
+            valor=campos.pop(campo,None)
+            if valor:estructura[campo]=valor.isoformat() if isinstance(valor,datetime) else valor
+            else:estructura.pop(campo,None)
+        campos['estructura_fuente']=estructura
     sentencia = text("UPDATE public.documento_clasificacion SET " + ", ".join(
         campo + '=:' + campo for campo in campos
     ) + " WHERE id_importacion=:id")
-    for campo in (_JSON | {'datos_regata_propuestos'}).intersection(campos):
+    for campo in (_JSON | {'datos_regata_propuestos','estructura_fuente'}).intersection(campos):
         sentencia = sentencia.bindparams(bindparam(campo, type_=JSON(none_as_null=True)))
-    sentencia = sentencia.bindparams(bindparam('fecha_actualizacion_fuente', type_=DateTime(timezone=True)))
+    if 'fecha_actualizacion_fuente' in campos:
+        sentencia = sentencia.bindparams(bindparam('fecha_actualizacion_fuente', type_=DateTime(timezone=True)))
     conexion.execute(sentencia, dict(campos, id=identificador))
 
 
@@ -315,6 +401,7 @@ def actualizar_revision(conexion, participante, campos, estado):
 
 
 def guardar_sugerencia(conexion, participante, dni, indice, motivos):
+    if formato.simplificado(conexion):return
     conexion.execute(text("""
         INSERT INTO public.coincidencia_propuesta
           (id_participante_importado,dni_deportista,indice_similitud,motivos)
@@ -329,7 +416,12 @@ def guardar_sugerencia(conexion, participante, dni, indice, motivos):
 def fila_revision(conexion, identificador):
     r = conexion.execute(text('SELECT * FROM public.fila_clasificacion WHERE id_fila=:id'),
                          {'id': identificador}).mappings().first()
-    return dict(r) if r else None
+    if r is None:return None
+    r=dict(r)
+    if formato.simplificado(conexion):
+        imp=obtener_importacion(conexion,r['id_importacion'])
+        _expandir_fila(r,imp,miembros_revision(conexion,identificador))
+    return r
 
 
 def miembros_revision(conexion, identificador):
@@ -340,6 +432,10 @@ def miembros_revision(conexion, identificador):
 
 
 def estado_fila_revision(conexion, identificador, estado, incidencias):
+    if formato.simplificado(conexion):
+        conexion.execute(text('UPDATE public.fila_clasificacion SET estado=:estado WHERE id_fila=:id'),
+            {'id':identificador,'estado':formato.estado_persistente(estado)})
+        return
     conexion.execute(text("""
         UPDATE public.fila_clasificacion
         SET estado=:estado,incidencias=:incidencias WHERE id_fila=:id
@@ -347,6 +443,9 @@ def estado_fila_revision(conexion, identificador, estado, incidencias):
 
 
 def rechazar_otras_sugerencias(conexion, participante, dni_confirmado):
+    if formato.simplificado(conexion):
+        conexion.execute(text("UPDATE public.decision_identidad SET estado_revision='rechazada',revisado_en=CURRENT_TIMESTAMP WHERE id_participante_importado=:id AND dni_deportista<>:dni AND estado_revision='aceptada'"),{'id':participante,'dni':dni_confirmado})
+        return
     conexion.execute(text("""
         UPDATE public.coincidencia_propuesta
         SET estado_revision='rechazada', revisado_en=CURRENT_TIMESTAMP
@@ -402,10 +501,30 @@ def guardar_altas_lote(conexion, altas):
                 confirmado_en=CURRENT_TIMESTAMP,estado='nuevo_confirmado'
             WHERE id_participante_importado IN (SELECT id FROM altas)''')
             .bindparams(*[bindparam(f'fecha_nacimiento_propuesta_{i}',type_=Date()) for i in range(len(lote))]),parametros)
+    if formato.simplificado(conexion):
+        registrar_decisiones_lote(conexion,[dict(id=a['id'],dni=a['ficha']['dni']) for a in altas],
+                                  'Ficha creada y vinculada al participante')
+
+
+def registrar_decisiones_lote(conexion, decisiones, motivo):
+    for desde in range(0,len(decisiones),200):
+        valores,parametros=valores_lote(decisiones[desde:desde+200],('id','dni'),('INTEGER','VARCHAR(20)'))
+        cte='WITH decisiones(id,dni) AS (VALUES '+valores+') '
+        conexion.execute(text(cte+'''UPDATE public.decision_identidad
+            SET estado_revision='rechazada',revisado_en=CURRENT_TIMESTAMP
+            WHERE id_participante_importado IN (SELECT id FROM decisiones)
+              AND dni_deportista<>(SELECT dni FROM decisiones WHERE id=id_participante_importado)
+              AND estado_revision='aceptada' ''').bindparams(),parametros)
+        conexion.execute(text(cte+'''INSERT INTO public.decision_identidad
+            (id_participante_importado,dni_deportista,motivos,estado_revision,revisado_en)
+            SELECT id,dni,:motivo,'aceptada',CURRENT_TIMESTAMP FROM decisiones WHERE TRUE
+            ON CONFLICT (id_participante_importado,dni_deportista) DO UPDATE
+            SET estado_revision='aceptada',revisado_en=CURRENT_TIMESTAMP'''),dict(parametros,motivo=motivo))
 
 
 def sugerencias_altas_lote(conexion, sugerencias, participantes):
     """Conserva el rastro de coincidencias rechazadas al confirmar otra ficha."""
+    if formato.simplificado(conexion):return
     for desde in range(0,len(sugerencias),200):
         lote=sugerencias[desde:desde+200]
         valores,parametros=valores_lote(lote,('id','dni','indice','motivos'),
@@ -441,11 +560,23 @@ def guardar_resultados_lote(conexion, nuevos, confirmadas):
         conexion.execute(text('WITH confirmadas(id,unidad,co) AS (VALUES ' + valores + ''')
             UPDATE public.fila_clasificacion SET estado='importada',
                 id_unidad_confirmada=(SELECT unidad FROM confirmadas WHERE id=id_fila),
-                id_competicion_confirmada=(SELECT co FROM confirmadas WHERE id=id_fila),
-                incidencias=NULL WHERE id_fila IN (SELECT id FROM confirmadas)'''), parametros)
+                id_competicion_confirmada=(SELECT co FROM confirmadas WHERE id=id_fila)'''+
+                ('' if formato.simplificado(conexion) else ', incidencias=NULL')+
+                ' WHERE id_fila IN (SELECT id FROM confirmadas)'), parametros)
 
 
 def guardar_vinculos_lote(conexion, filas):
+    if formato.simplificado(conexion):
+        registrar_decisiones_lote(conexion,filas,'Vinculación de identidad confirmada en lote')
+        for desde in range(0,len(filas),200):
+            valores,parametros=valores_lote(filas[desde:desde+200],('id','dni','rol'),('INTEGER','VARCHAR(20)','VARCHAR(20)'))
+            conexion.execute(text('WITH decisiones(id,dni,rol) AS (VALUES '+valores+''')
+                UPDATE public.participante_importado SET
+                dni_deportista_confirmado=(SELECT dni FROM decisiones WHERE id=id_participante_importado),
+                rol_propuesto=(SELECT rol FROM decisiones WHERE id=id_participante_importado),
+                confirmado_en=CURRENT_TIMESTAMP,estado='vinculado'
+                WHERE id_participante_importado IN (SELECT id FROM decisiones)'''),parametros)
+        return
     for desde in range(0,len(filas),200):
         lote = filas[desde:desde+200]
         valores, parametros = valores_lote(lote,('id','dni','rol'),('INTEGER','VARCHAR(20)','VARCHAR(20)'))
@@ -466,6 +597,14 @@ def guardar_vinculos_lote(conexion, filas):
 
 
 def estados_filas_lote(conexion, filas):
+    if formato.simplificado(conexion):
+        filas=[dict(f,estado=formato.estado_persistente(f['estado'])) for f in filas]
+        for desde in range(0,len(filas),200):
+            valores,parametros=valores_lote(filas[desde:desde+200],('id','estado'),('INTEGER','VARCHAR(40)'))
+            conexion.execute(text('WITH cambios(id,estado) AS (VALUES '+valores+''')
+                UPDATE public.fila_clasificacion SET estado=(SELECT estado FROM cambios WHERE id=id_fila)
+                WHERE id_fila IN (SELECT id FROM cambios)'''),parametros)
+        return
     for desde in range(0,len(filas),200):
         valores,parametros = valores_lote(filas[desde:desde+200],('id','estado','incidencias'),('INTEGER','VARCHAR(40)','TEXT'))
         conexion.execute(text('WITH cambios(id,estado,incidencias) AS (VALUES '+valores+''')
