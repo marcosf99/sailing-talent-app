@@ -37,8 +37,13 @@ Gestionar la trayectoria deportiva de regatistas, incluyendo:
 
 El esquema actual contiene 21 tablas. La carga y revisión utiliza
 `documento_clasificacion`, `fila_clasificacion`,
-`participante_importado`, `coincidencia_propuesta` y `alias_club`.
+`participante_importado`, `decision_identidad` y `alias_club`.
 Estas cinco tablas se crean vacias; no se modifican los scripts de datos de ejemplo.
+
+El formato compacto y el despliegue de la migración 007 se detallan en
+[Simplificación de importaciones](docs/simplificacion_importaciones.md).
+Las similitudes y los errores se calculan al revisar; solo se conservan las
+decisiones confirmadas. La vista `coincidencia_propuesta` permite lecturas antiguas.
 
 ### Base de datos nueva
 
@@ -70,7 +75,7 @@ FROM information_schema.tables
 WHERE table_schema = 'public'
   AND table_name IN (
     'documento_clasificacion', 'fila_clasificacion',
-    'participante_importado', 'coincidencia_propuesta', 'alias_club'
+    'participante_importado', 'decision_identidad', 'alias_club'
   )
 ORDER BY table_name;
 ```
@@ -83,7 +88,9 @@ en una transaccion fallida, ejecutar `ROLLBACK;` antes de reintentar.
 
 - Una importacion corresponde a una clase; el nivel puede completarse durante
   la revision, antes de confirmar resultados.
-- `mapeo_columnas` y `datos_originales` son objetos JSON. `criterio_inclusion`
+- `estructura_fuente` y `datos_originales` son objetos JSON. El primero conserva
+  columnas, cabeceras y configuración de extracción una vez por documento;
+  el segundo conserva los valores de cada fila. `criterio_inclusion`
   conserva un objeto JSON con el criterio aplicado: autonómicas hasta el puesto
   40, nacionales hasta el 80 e internacionales sin corte de posición. En todos
   los niveles se exige ESP en el número de vela; sin ese dato la fila queda
@@ -91,10 +98,10 @@ en una transaccion fallida, ejecutar `ROLLBACK;` antes de reintentar.
   Se mantienen los empates en el corte; no se renumeran las posiciones.
 - La huella del documento es SHA-256 en hexadecimal minusculo. Varias
   importaciones pueden compartir documento si corresponde a varias clases.
-- Los pendientes se guardan en `participante_importado`. Las coincidencias son
-  propuestas y no crean ni confirman deportistas automaticamente.
-- `indice_similitud` usa una escala de 0 a 1, como indicador heuristico.
-- Solo puede haber una propuesta aceptada por participante. La confirmacion de
+- Los pendientes se guardan en `participante_importado`. Las propuestas de
+  coincidencia se recalculan sin guardarse en una tabla.
+- `indice_similitud` usa una escala de 0 a 1, como indicador heuristico en memoria.
+- Solo puede haber una decisión aceptada por participante. La confirmacion de
   identidad se almacena en `dni_deportista_confirmado` y `confirmado_en`.
 - La fila confirmada referencia la clave conjunta de `participa_en`; ambos IDs
   deben ser NULL o tener valor. La competicion debe ser la de su importacion.
@@ -132,9 +139,9 @@ Funciones principales del servicio:
   rechaza sobrescribir una revision existente.
 - `obtener_borrador(engine, id)` y `listar_borradores(engine, limite=50,
   desplazamiento=0)`: recuperan el trabajo guardado y los listados paginados.
-- `proponer_coincidencias(engine, participante, candidatos)`: conserva sugerencias
-  recibidas, sin confirmar automaticamente. El buscador de nombres similares
-  se implementara con la revision de identidades.
+- `proponer_coincidencias(engine, participante, candidatos)`: API compatible para
+  validar propuestas; con el esquema compacto no las persiste. El buscador
+  calcula los candidatos al revisar cada participante.
 - `vincular_participante(engine, participante, dni, documento_anterior=None)`:
   confirma explicitamente una ficha existente. Para cambiar una identidad ya
   confirmada debe proporcionarse el documento que vio el usuario. No modifica
@@ -311,7 +318,7 @@ parametrizado de `database/importaciones.py`. La pantalla recibe un motor de
 lectura; solo al pulsar un boton de guardado se crea el motor de escritura del
 proveedor elegido. No se añaden tablas ni dependencias.
 
-El alta de la ficha, el vinculo con el participante y las propuestas de coincidencia
+El alta de la ficha, el vinculo con el participante y las decisiones de identidad
 se guardan en una transaccion. Un fallo revierte todo el conjunto. Se bloquea el
 borrador y se comprueba una version de los campos del participante para evitar
 sobrescribir otra revision abierta. Los campos originales permanecen intactos.
@@ -1055,6 +1062,8 @@ En bases migradas quedan dos vistas con los nombres anteriores para permitir la
 transición de la versión publicada: usan `security_invoker` y acceso restringido al
 servidor. Son compatibilidad técnica, no entidades nuevas del modelo. La migración
 comprueba que no haya propuestas confirmadas discrepantes antes de quitar columnas.
+La migración 007 elimina esas dos vistas una vez adaptada la aplicación; consultar
+el [procedimiento de simplificación](docs/simplificacion_importaciones.md).
 
 La actualización en Supabase no migra automáticamente Google Cloud SQL: allí debe
 aplicarse también la migración 006 antes de utilizar esta versión para importar.

@@ -30,7 +30,7 @@ class ResultadosImportados(unittest.TestCase):
     def test_borrador_antiguo_no_incorpora_resultado_extranjero(self):
         self.confirmar()
         with self.engine.begin() as c:
-            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='BRA 123',cumple_criterio=TRUE WHERE id_importacion=:id"),{'id':self.ident})
+            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='BRA 123' WHERE id_importacion=:id"),{'id':self.ident})
         with self.assertRaisesRegex(ValidacionError, 'ESP'):
             self.aplicar()
         self.assertEqual(self.db.contar('participa_en'), 0)

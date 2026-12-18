@@ -137,6 +137,8 @@ class PersistenciaImportaciones(unittest.TestCase):
         esquema = re.sub(r'CREATE TRIGGER trg_importacion_actualizado_en.*?\(\);', '', esquema, flags=re.S)
         esquema = re.sub(r"COMMENT ON COLUMN\s+\S+\s+IS\s+'(?:''|[^'])*';", '', esquema, flags=re.S)
         esquema = re.sub(r'ALTER TABLE \w+ ENABLE ROW LEVEL SECURITY;', '', esquema)
+        esquema = re.sub(r'ALTER VIEW \w+ SET \([^;]+;', '', esquema)
+        esquema = re.sub(r'REVOKE ALL ON \w+ FROM PUBLIC;', '', esquema)
         esquema = re.sub(r"(\w+) ~ ('[^']*')", r'REGEXP(\2, \1)', esquema)
         raw = self.engine.raw_connection()
         try:

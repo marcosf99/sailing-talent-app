@@ -41,9 +41,9 @@ class RevisionParticipantes(unittest.TestCase):
     def test_borrador_antiguo_no_permite_crear_extranjero_seleccionado(self):
         p = self.persona()
         with self.engine.begin() as c:
-            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='POR 123',cumple_criterio=TRUE WHERE id_fila=:id"),{'id':p['id_fila']})
+            c.execute(text("UPDATE fila_clasificacion SET numero_vela_original='POR 123' WHERE id_fila=:id"),{'id':p['id_fila']})
         with self.assertRaisesRegex(ValidacionError, 'ESP'):
-            self.guardar('crear')
+            s.guardar_revision(self.engine,p['id_participante_importado'],'crear',self.nueva,p['version'])
         self.assertEqual(self.db.contar('deportista'), 2)
 
     def test_busqueda_manual_por_documento_y_nombre(self):
@@ -80,7 +80,7 @@ class RevisionParticipantes(unittest.TestCase):
         self.assertEqual(self.db.contar('unidad_competitiva'), 0)
         self.assertEqual(p['fila']['estado'], 'lista')
         propuestas = base.obtener_borrador(self.engine, self.ident)['coincidencias']
-        self.assertTrue(all(c['estado_revision'] == 'rechazada' for c in propuestas))
+        self.assertEqual([(c['dni_deportista'],c['estado_revision']) for c in propuestas],[(p['dni_deportista_confirmado'],'aceptada')])
 
     def test_no_inventa_fecha_sexo_ni_documento(self):
         self.guardar('pendiente', {'nombre': 'Ana', 'id_club': 1})

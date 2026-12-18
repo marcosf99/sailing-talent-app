@@ -27,7 +27,7 @@ class Duplicados(unittest.TestCase):
         self.persona=base.obtener_borrador(self.engine,self.ident)['participantes'][0]['id_participante_importado']
         with self.engine.begin() as c:
             c.execute(text("UPDATE participante_importado SET dni_deportista_confirmado=:dni,confirmado_en=CURRENT_TIMESTAMP,estado='vinculado' WHERE id_participante_importado=:id"),dict(dni=self.origen,id=self.persona))
-            c.execute(text("INSERT INTO coincidencia_propuesta(id_participante_importado,dni_deportista,indice_similitud,motivos,estado_revision,revisado_en) VALUES (:id,:dni,.95,'Revisado','aceptada',CURRENT_TIMESTAMP)"),dict(id=self.persona,dni=self.origen))
+            c.execute(text("INSERT INTO decision_identidad(id_participante_importado,dni_deportista,motivos,estado_revision,revisado_en) VALUES (:id,:dni,'Revisado','aceptada',CURRENT_TIMESTAMP)"),dict(id=self.persona,dni=self.origen))
             c.exec_driver_sql("INSERT INTO variante_nombre_deportista(dni_deportista,id_club,nombre_original,nombre_normalizado) VALUES ('TEMP-ABC',1,'PEREZ, Ana','ana perez')")
         self.plan=s.preparar(self.engine,self.origen,self.destino)
 
@@ -119,7 +119,7 @@ class Duplicados(unittest.TestCase):
 
     def test_no_duplica_propuestas_o_variantes_ya_presentes(self):
         with self.engine.begin() as c:
-            c.execute(text("INSERT INTO coincidencia_propuesta(id_participante_importado,dni_deportista,motivos) VALUES (:id,:dni,'Otra propuesta')"),dict(id=self.persona,dni=self.destino))
+            c.execute(text("INSERT INTO decision_identidad(id_participante_importado,dni_deportista,motivos,estado_revision) VALUES (:id,:dni,'Descarte confirmado','rechazada')"),dict(id=self.persona,dni=self.destino))
             c.exec_driver_sql("INSERT INTO variante_nombre_deportista(dni_deportista,id_club,nombre_original,nombre_normalizado) VALUES ('12345678Z',1,'Ana Pérez','ana perez')")
         p=s.preparar(self.engine,self.origen,self.destino)
         self.unir(version=p['version'])

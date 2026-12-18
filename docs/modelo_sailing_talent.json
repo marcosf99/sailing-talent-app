@@ -12,8 +12,8 @@
       "clave": [
         "id_clase"
       ],
-      "x": 1253,
-      "y": 600,
+      "x": 1339,
+      "y": 202,
       "foranea": []
     },
     {
@@ -31,8 +31,8 @@
       "foranea": [
         "clase"
       ],
-      "x": 670,
-      "y": 636
+      "x": 758,
+      "y": 439
     },
     {
       "id": "e3",
@@ -52,8 +52,8 @@
       "foranea": [
         "id_clase"
       ],
-      "x": 1251,
-      "y": 800
+      "x": 1250,
+      "y": 579
     },
     {
       "id": "e4",
@@ -72,8 +72,8 @@
       "clave": [
         "id_federacion"
       ],
-      "x": 606,
-      "y": 799,
+      "x": 707,
+      "y": 703,
       "foranea": []
     },
     {
@@ -115,8 +115,8 @@
         "deportista",
         "técnico"
       ],
-      "x": 71,
-      "y": 1032
+      "x": 137,
+      "y": 988
     },
     {
       "id": "e7",
@@ -136,8 +136,8 @@
       "foranea": [
         "federacion"
       ],
-      "x": 747,
-      "y": 1088
+      "x": 723,
+      "y": 1055
     },
     {
       "id": "e8",
@@ -156,8 +156,8 @@
       "foranea": [
         "club"
       ],
-      "x": 1084,
-      "y": 910,
+      "x": 1160,
+      "y": 822,
       "ab": {
         "dx": 0,
         "dy": 0
@@ -198,8 +198,8 @@
         "dni deportista"
       ],
       "foranea": [],
-      "x": 389,
-      "y": 1207
+      "x": 448,
+      "y": 1480
     },
     {
       "id": "e11",
@@ -218,8 +218,7 @@
         "nivel",
         "id_clase",
         "tipo_clasificacion",
-        "fecha_actualizacion_fuente",
-        "mapeo_columnas",
+        "estructura_fuente",
         "criterio_inclusion",
         "observaciones",
         "id_competicion"
@@ -231,8 +230,8 @@
         "id_clase",
         "id_competicion"
       ],
-      "x": 1620,
-      "y": 865
+      "x": 1613,
+      "y": 570
     },
     {
       "id": "e12",
@@ -244,15 +243,11 @@
         "pagina_origen",
         "datos_originales",
         "numero_vela_original",
-        "codigo_pais_vela",
         "posicion_general",
         "puntos",
         "categoria_original",
         "posicion_categoria",
-        "cumple_criterio",
-        "motivo_seleccion",
         "estado",
-        "incidencias",
         "observaciones_revision",
         "id_unidad_confirmada",
         "id_competicion_confirmada"
@@ -265,8 +260,8 @@
         "id_unidad_confirmada",
         "id_competicion_confirmada"
       ],
-      "x": 1361,
-      "y": 1067,
+      "x": 1575,
+      "y": 1007,
       "ab": {
         "dx": 1,
         "dy": 0
@@ -297,8 +292,8 @@
       "foranea": [
         "id_fila"
       ],
-      "x": 991,
-      "y": 1366
+      "x": 1227,
+      "y": 1324
     },
     {
       "id": "e14",
@@ -324,27 +319,6 @@
       ],
       "x": 650,
       "y": 70
-    },
-    {
-      "id": "e15",
-      "nombre": "PERTENENCIA A PROGRAMA",
-      "atributos": [
-        "pertenencia_id",
-        "programa_id",
-        "deportista_id",
-        "fecha_inicio",
-        "fecha_fin",
-        "motivo_salida"
-      ],
-      "clave": [
-        "pertenencia_id"
-      ],
-      "foranea": [
-        "programa_id",
-        "deportista_id"
-      ],
-      "x": 250,
-      "y": 320
     }
   ],
   "correspondencias": [
@@ -352,8 +326,8 @@
       "id": "r1",
       "nombre": "define",
       "atributos": [],
-      "x": 937,
-      "y": 600,
+      "x": 1057,
+      "y": 425,
       "conexiones": [
         {
           "entidad": "e1",
@@ -387,8 +361,8 @@
         "id_unidad",
         "id_competicion"
       ],
-      "x": 927,
-      "y": 713,
+      "x": 889,
+      "y": 574,
       "conexiones": [
         {
           "entidad": "e2",
@@ -418,8 +392,8 @@
         "dni_deportista",
         "id_unidad"
       ],
-      "x": 329,
-      "y": 990,
+      "x": 337,
+      "y": 611,
       "conexiones": [
         {
           "entidad": "e2",
@@ -437,8 +411,8 @@
       "id": "r6",
       "nombre": "agrupa",
       "atributos": [],
-      "x": 774,
-      "y": 909,
+      "x": 936,
+      "y": 793,
       "conexiones": [
         {
           "entidad": "e4",
@@ -461,8 +435,8 @@
         "id club",
         "dni deportista"
       ],
-      "x": 605,
-      "y": 1242,
+      "x": 430,
+      "y": 883,
       "conexiones": [
         {
           "entidad": "e7",
@@ -487,8 +461,8 @@
       "id": "r8",
       "nombre": "posee",
       "atributos": [],
-      "x": 914,
-      "y": 993,
+      "x": 1046,
+      "y": 1058,
       "conexiones": [
         {
           "entidad": "e7",
@@ -529,8 +503,8 @@
       "id": "r11",
       "nombre": "recibe",
       "atributos": [],
-      "x": 196,
-      "y": 1144,
+      "x": 250,
+      "y": 1258,
       "conexiones": [
         {
           "entidad": "e10",
@@ -550,8 +524,8 @@
       "id": "r12",
       "nombre": "registra",
       "atributos": [],
-      "x": 180,
-      "y": 1327,
+      "x": 233,
+      "y": 1683,
       "conexiones": [
         {
           "entidad": "e10",
@@ -571,8 +545,8 @@
       "id": "r13",
       "nombre": "competicion confirmada",
       "atributos": [],
-      "x": 1513,
-      "y": 746,
+      "x": 1473,
+      "y": 393,
       "conexiones": [
         {
           "entidad": "e3",
@@ -582,7 +556,7 @@
         {
           "entidad": "e11",
           "cardinalidad": "N",
-          "obligatoria": false
+          "obligatoria": true
         }
       ],
       "clave": [],
@@ -592,8 +566,8 @@
       "id": "r14",
       "nombre": "contiene",
       "atributos": [],
-      "x": 1341,
-      "y": 919,
+      "x": 1325,
+      "y": 797,
       "conexiones": [
         {
           "entidad": "e11",
@@ -613,8 +587,8 @@
       "id": "r16",
       "nombre": "obtiene",
       "atributos": [],
-      "x": 1087,
-      "y": 1172,
+      "x": 1306,
+      "y": 1200,
       "conexiones": [
         {
           "entidad": "e12",
@@ -632,11 +606,10 @@
     },
     {
       "id": "r18",
-      "nombre": "COINCIDENCIA PROPUESTA",
+      "nombre": "DECISIÓN DE IDENTIDAD",
       "atributos": [
         "id_participante_importado",
         "dni_deportista",
-        "indice_similitud",
         "motivos",
         "estado_revision",
         "revisado_en"
@@ -649,8 +622,8 @@
         "id_participante_importado",
         "dni_deportista"
       ],
-      "x": 489,
-      "y": 1366,
+      "x": 858,
+      "y": 1306,
       "conexiones": [
         {
           "entidad": "e10",
@@ -670,8 +643,8 @@
       "atributos": [],
       "clave": [],
       "foranea": [],
-      "x": 820,
-      "y": 380,
+      "x": 950,
+      "y": 284,
       "conexiones": [
         {
           "entidad": "e4",
@@ -691,8 +664,8 @@
       "atributos": [],
       "clave": [],
       "foranea": [],
-      "x": 1100,
-      "y": 230,
+      "x": 1114,
+      "y": 83,
       "conexiones": [
         {
           "entidad": "e1",
@@ -712,8 +685,8 @@
       "atributos": [],
       "clave": [],
       "foranea": [],
-      "x": 310,
-      "y": 160,
+      "x": 123,
+      "y": 72,
       "conexiones": [
         {
           "entidad": "e5",
@@ -729,43 +702,34 @@
     },
     {
       "id": "r22",
-      "nombre": "registra pertenencias",
-      "atributos": [],
-      "clave": [],
-      "foranea": [],
-      "x": 450,
-      "y": 210,
-      "conexiones": [
-        {
-          "entidad": "e14",
-          "cardinalidad": "1",
-          "obligatoria": false
-        },
-        {
-          "entidad": "e15",
-          "cardinalidad": "N",
-          "obligatoria": true
-        }
-      ]
-    },
-    {
-      "id": "r23",
-      "nombre": "tiene pertenencias",
-      "atributos": [],
-      "clave": [],
-      "foranea": [],
-      "x": 390,
-      "y": 960,
+      "nombre": "PERTENECE",
+      "atributos": [
+        "programa_id",
+        "deportista_id",
+        "fecha_inicio",
+        "fecha_fin",
+        "motivo_salida"
+      ],
+      "clave": [
+        "deportista_id",
+        "programa_id"
+      ],
+      "foranea": [
+        "programa_id",
+        "deportista_id"
+      ],
+      "x": 282,
+      "y": 219,
       "conexiones": [
         {
           "entidad": "e10",
-          "cardinalidad": "1",
+          "cardinalidad": "N",
           "obligatoria": false
         },
         {
-          "entidad": "e15",
-          "cardinalidad": "N",
-          "obligatoria": true
+          "entidad": "e14",
+          "cardinalidad": "M",
+          "obligatoria": false
         }
       ]
     }

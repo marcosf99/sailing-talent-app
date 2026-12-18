@@ -405,8 +405,7 @@ CREATE TABLE documento_clasificacion (
     nivel VARCHAR(30),
     id_clase INTEGER NOT NULL,
     tipo_clasificacion VARCHAR(20) NOT NULL DEFAULT 'sin_confirmar',
-    fecha_actualizacion_fuente TIMESTAMPTZ,
-    mapeo_columnas JSONB NOT NULL DEFAULT '{}'::JSONB,
+    estructura_fuente JSONB NOT NULL DEFAULT '{}'::JSONB,
     criterio_inclusion JSONB,
     observaciones TEXT,
     id_competicion INTEGER,
@@ -447,8 +446,8 @@ CREATE TABLE documento_clasificacion (
         CHECK (JSONB_TYPEOF(datos_regata_propuestos) = 'object'),
     CONSTRAINT chk_documento_confirmado_sin_propuesta
         CHECK (id_competicion IS NULL OR datos_regata_propuestos = '{}'::JSONB),
-    CONSTRAINT chk_importacion_mapeo
-        CHECK (JSONB_TYPEOF(mapeo_columnas) = 'object'),
+    CONSTRAINT chk_documento_estructura
+        CHECK (JSONB_TYPEOF(estructura_fuente) = 'object'),
     CONSTRAINT chk_importacion_criterio
         CHECK (JSONB_TYPEOF(criterio_inclusion) = 'object'),
     CONSTRAINT chk_importacion_confirmacion
@@ -493,15 +492,11 @@ CREATE TABLE fila_clasificacion (
     pagina_origen INTEGER,
     datos_originales JSONB NOT NULL,
     numero_vela_original VARCHAR(100),
-    codigo_pais_vela VARCHAR(3),
     posicion_general INTEGER,
     puntos NUMERIC(10,2),
     categoria_original VARCHAR(100),
     posicion_categoria INTEGER,
-    cumple_criterio BOOLEAN,
-    motivo_seleccion TEXT,
     estado VARCHAR(30) NOT NULL DEFAULT 'pendiente',
-    incidencias TEXT,
     observaciones_revision TEXT,
     id_unidad_confirmada INTEGER,
     id_competicion_confirmada INTEGER,
@@ -524,26 +519,22 @@ CREATE TABLE fila_clasificacion (
     CONSTRAINT chk_fila_numero CHECK (numero_fila > 0),
     CONSTRAINT chk_fila_pagina CHECK (pagina_origen > 0),
     CONSTRAINT chk_fila_datos CHECK (JSONB_TYPEOF(datos_originales) = 'object'),
-    CONSTRAINT chk_fila_pais CHECK (codigo_pais_vela ~ '^[A-Z]{3}$'),
     CONSTRAINT chk_fila_posicion_general CHECK (posicion_general > 0),
     CONSTRAINT chk_fila_posicion_categoria CHECK (posicion_categoria > 0),
     CONSTRAINT chk_fila_puntos CHECK (puntos >= 0),
     CONSTRAINT chk_fila_estado
         CHECK (estado IN (
-            'pendiente', 'requiere_correccion', 'lista', 'importada', 'excluida'
+            'pendiente', 'importada', 'excluida'
         )),
     CONSTRAINT chk_fila_importada
         CHECK (
             estado <> 'importada'
             OR (id_unidad_confirmada IS NOT NULL
                 AND id_competicion_confirmada IS NOT NULL
-                AND posicion_general IS NOT NULL AND puntos IS NOT NULL
-                AND cumple_criterio IS TRUE)
+                AND posicion_general IS NOT NULL AND puntos IS NOT NULL)
         )
 );
 
-COMMENT ON COLUMN fila_clasificacion.cumple_criterio IS
-    'NULL: no evaluado; TRUE: seleccionado; FALSE: fuera de criterio. No se selecciona ni se confirma automaticamente por este campo.';
 COMMENT ON COLUMN fila_clasificacion.id_competicion_confirmada IS
     'Junto con id_unidad_confirmada identifica el resultado en participa_en; debe pertenecer a la competicion confirmada de la importacion.';
 
@@ -609,16 +600,15 @@ COMMENT ON COLUMN participante_importado.documento_propuesto IS
     'Dato pendiente de verificar; no crea ni identifica automaticamente un deportista definitivo.';
 
 -- ============================================================
--- 15. COINCIDENCIA_PROPUESTA
--- N:M entre una aparicion importada y sus posibles deportistas.
+-- 15. DECISION_IDENTIDAD
+-- N:M: decisiones aceptadas o rechazadas entre apariciones y deportistas.
 -- ============================================================
-CREATE TABLE coincidencia_propuesta (
+CREATE TABLE decision_identidad (
     id_participante_importado INTEGER NOT NULL,
     dni_deportista VARCHAR(20) NOT NULL,
-    indice_similitud NUMERIC(6,5),
     motivos TEXT,
-    estado_revision VARCHAR(20) NOT NULL DEFAULT 'pendiente',
-    revisado_en TIMESTAMPTZ,
+    estado_revision VARCHAR(20) NOT NULL,
+    revisado_en TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_coincidencia_propuesta
         PRIMARY KEY (id_participante_importado, dni_deportista),
@@ -629,15 +619,15 @@ CREATE TABLE coincidencia_propuesta (
     CONSTRAINT fk_coincidencia_deportista
         FOREIGN KEY (dni_deportista) REFERENCES deportista(dni)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    CONSTRAINT chk_coincidencia_indice CHECK (indice_similitud BETWEEN 0 AND 1),
     CONSTRAINT chk_coincidencia_estado
-        CHECK (estado_revision IN ('pendiente', 'aceptada', 'rechazada')),
-    CONSTRAINT chk_coincidencia_revision
-        CHECK (estado_revision = 'pendiente' OR revisado_en IS NOT NULL)
+        CHECK (estado_revision IN ('aceptada', 'rechazada'))
 );
 
-COMMENT ON COLUMN coincidencia_propuesta.indice_similitud IS
-    'Indice heuristico entre 0 y 1 para ordenar candidatos. No es una probabilidad ni confirma una identidad.';
+-- Vista de lectura compatible; las sugerencias se calculan y no se almacenan.
+CREATE VIEW coincidencia_propuesta AS SELECT id_participante_importado,dni_deportista,
+    CAST(NULL AS NUMERIC(6,5)) AS indice_similitud,motivos,estado_revision,revisado_en FROM decision_identidad;
+ALTER VIEW coincidencia_propuesta SET (security_invoker=true);
+REVOKE ALL ON coincidencia_propuesta FROM PUBLIC;
 
 -- ============================================================
 -- 16. ALIAS_CLUB
@@ -674,9 +664,9 @@ CREATE INDEX idx_fila_resultado_confirmado
 CREATE INDEX idx_participante_club ON participante_importado (id_club_identificado);
 CREATE INDEX idx_participante_deportista ON participante_importado (dni_deportista_confirmado);
 CREATE INDEX idx_participante_estado ON participante_importado (estado);
-CREATE INDEX idx_coincidencia_deportista ON coincidencia_propuesta (dni_deportista);
+CREATE INDEX idx_coincidencia_deportista ON decision_identidad (dni_deportista);
 CREATE UNIQUE INDEX uq_coincidencia_aceptada
-    ON coincidencia_propuesta (id_participante_importado)
+    ON decision_identidad (id_participante_importado)
     WHERE estado_revision = 'aceptada';
 CREATE INDEX idx_alias_club ON alias_club (id_club);
 CREATE UNIQUE INDEX uq_alias_contexto
@@ -689,7 +679,7 @@ CREATE UNIQUE INDEX uq_alias_contexto
 ALTER TABLE documento_clasificacion ENABLE ROW LEVEL SECURITY;
 ALTER TABLE fila_clasificacion ENABLE ROW LEVEL SECURITY;
 ALTER TABLE participante_importado ENABLE ROW LEVEL SECURITY;
-ALTER TABLE coincidencia_propuesta ENABLE ROW LEVEL SECURITY;
+ALTER TABLE decision_identidad ENABLE ROW LEVEL SECURITY;
 ALTER TABLE alias_club ENABLE ROW LEVEL SECURITY;
 
 -- La confirmacion del numero de tripulantes, sus fechas de pertenencia,

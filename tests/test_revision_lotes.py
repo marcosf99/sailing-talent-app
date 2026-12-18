@@ -123,7 +123,7 @@ class RevisionLotes(unittest.TestCase):
         self.assertEqual(len(r['propuestas']),1)
         self.assertEqual(len(r['grupos_club'][0]['participantes']),1)
         with self.engine.begin() as c:
-            c.exec_driver_sql("UPDATE fila_clasificacion SET cumple_criterio=0,estado='excluida' WHERE numero_fila=2")
+            c.exec_driver_sql("UPDATE fila_clasificacion SET estado='excluida' WHERE numero_fila=2")
         self.assertEqual(self.resumen()['propuestas'],[])
         self.assertEqual(self.resumen()['grupos_club'],[])
 

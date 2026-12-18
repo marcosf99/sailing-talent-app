@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from sqlalchemy import bindparam, text
+from database import formato_importaciones as formato
 
 
 def _normalizar(valor):
@@ -71,7 +72,9 @@ def completar_en_conexion(conexion, documentos, filas_actuales):
     if not documentos:
         return
     parametros = {'dnis': sorted(documentos)}
+    compacto=formato.simplificado(conexion)
     consulta = text('''SELECT p.dni_deportista_confirmado AS dni,
+        '''+('dc.estructura_fuente,' if compacto else '')+'''
         f.categoria_original,f.datos_originales,cl.numero_tripulantes
         FROM public.participante_importado p
         JOIN public.fila_clasificacion f ON f.id_fila=p.id_fila
@@ -81,6 +84,7 @@ def completar_en_conexion(conexion, documentos, filas_actuales):
     ''').bindparams(bindparam('dnis', expanding=True))
     evidencias = {dni: set() for dni in documentos}
     for fila in conexion.execute(consulta, parametros).mappings():
+        if compacto:fila=dict(fila,datos_originales=formato.expandir(fila['datos_originales'],fila['estructura_fuente']))
         evidencias[fila['dni']].update(evidencias_fila(fila, fila['numero_tripulantes']))
     personas = conexion.execute(text('''SELECT dni,sexo FROM public.deportista
         WHERE dni IN :dnis ORDER BY dni FOR UPDATE''').bindparams(
