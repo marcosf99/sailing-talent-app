@@ -36,6 +36,8 @@ def ficha(motor,dni,fecha):
 
 class TestInterfaz(unittest.TestCase):
     def setUp(self):
+        simuladas=patch.object(datos,'contar_nacimientos_simulados',return_value=0)
+        simuladas.start();self.addCleanup(simuladas.stop)
         self.patches=[patch.object(acceso,'iniciar_sesion',return_value={'usuario':'pruebas','rol':'editor'}),patch.object(acceso,'puede_editar',return_value=True),patch.dict(os.environ,{'DB_PROVIDER':'supabase'}),patch.object(datos,'crear_motor_lectura',side_effect=lambda p:p),patch.object(datos,'cargar_clubes',return_value=CLUBES),patch.object(datos,'cargar_clases',return_value=[dict(nombre='Optimist')]),patch.object(datos,'buscar',side_effect=buscar),patch.object(datos,'cargar_ficha',side_effect=ficha)]
         for p in self.patches:p.start()
         edad = patch.object(edad_clases, 'pendientes_por_edad', return_value=[])
@@ -44,6 +46,13 @@ class TestInterfaz(unittest.TestCase):
         self.addCleanup(lambda:[p.stop() for p in reversed(self.patches)])
         self.app=AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app' / 'main.py'),default_timeout=15)
         self.app.session_state['consulta_clases']=['Optimist']
+
+    def test_aviso_de_fechas_simuladas_visible_en_consulta(self):
+        with patch.object(datos,'contar_nacimientos_simulados',return_value=1538), \
+             patch.object(acceso,'puede_editar',return_value=False):
+            at=self.app.run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('1538' in w.value and 'simulada' in w.value for w in at.warning))
 
     def test_navegacion_superior_conserva_paginas_y_ajustes_sin_barra_lateral(self):
         with patch.object(st,'navigation',wraps=st.navigation) as navegacion:

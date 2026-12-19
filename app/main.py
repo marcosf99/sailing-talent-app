@@ -411,6 +411,13 @@ def pagina_programas():
 
 PERSONA = acceso.iniciar_sesion()
 PROVEEDOR, FECHA = configuracion()
+try:
+    SIMULADOS = lectura(('nacimientos_simulados', PROVEEDOR), datos.contar_nacimientos_simulados, motor(PROVEEDOR))
+    if SIMULADOS:
+        st.warning(f'Datos de prueba: {SIMULADOS} regatistas tienen una fecha de nacimiento simulada. '
+                   'Las edades y comparaciones por edad sirven para probar la aplicación; no son datos verificados.')
+except SQLAlchemyError:
+    st.warning('No se pudo comprobar si las fechas de nacimiento son simuladas.')
 if acceso.puede_editar():
     revisar_cierres_por_edad(PROVEEDOR)
 PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="gestion-deportistas")

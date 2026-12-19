@@ -1,9 +1,16 @@
 """Lecturas para la interfaz; reutiliza las consultas probadas, sin escribir datos."""
-from sqlalchemy import event
+from sqlalchemy import event, text
 
 from database.database import crear_engine
 from database import queries
 from services import informes, antropometria, seguimiento
+
+
+def contar_nacimientos_simulados(motor):
+    # La clave JSON ausente permite desplegar antes de la migración 008.
+    with motor.connect() as c:
+        return c.execute(text("""SELECT count(*) FROM public.deportista d
+            WHERE (to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean IS TRUE""")).scalar_one()
 
 
 def crear_motor_lectura(proveedor):
