@@ -36,6 +36,11 @@ de revisión y el análisis del sexo publicado. Si falta un contexto referenciad
 falla explícitamente; no lo sustituye por datos inventados. Las correcciones del
 usuario permanecen separadas de los valores originales.
 
+Un participante marcado `descartado` porque el nombre publicado es incorrecto
+permanece en el documento como evidencia, pero no genera propuestas automáticas
+de vinculación ni de alta. Su embarcación queda pendiente hasta identificar al
+miembro correcto mediante una revisión explícita.
+
 `criterio_inclusion` conserva versión y parámetros. La reconstrucción utiliza
 ese corte guardado, no uno nuevo por defecto. Actualmente se reconocen las
 versiones 1 y 2, con código ESP. Una versión desconocida exige adaptar la aplicación

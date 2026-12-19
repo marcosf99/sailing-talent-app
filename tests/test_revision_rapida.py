@@ -86,6 +86,26 @@ class RevisionRapida(unittest.TestCase):
         with self.assertRaisesRegex(ConflictoError,'propuestas'):self.guardar()
         self.assertEqual(self.db.contar('participa_en'),0)
 
+    def test_nombre_descartado_en_fuente_no_vuelve_a_vincularse_automaticamente(self):
+        self.crear()
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE participante_importado SET estado='descartado',observaciones_revision='Nombre publicado incorrecto: pendiente de identificar' WHERE nombre_original='Ana Pérez'"))
+        self.actualizar()
+        self.assertNotIn('Ana Pérez',[r['participante']['nombre_original'] for r in self.resumen['propuestas']])
+        self.assertEqual(self.plan['preparadas'],[])
+        self.assertEqual(len(self.plan['pendientes']),1)
+        with self.assertRaises((ValidacionError,ConflictoError)):
+            self.guardar([self.contenido['filas'][0]['id_fila']])
+        self.assertEqual(self.db.contar('participa_en'),0)
+
+    def test_participante_descartado_no_se_propone_como_ficha_nueva(self):
+        self.crear()
+        with self.engine.begin() as c:
+            c.execute(text("UPDATE participante_importado SET estado='descartado' WHERE nombre_original='Úrsula Abad Montoro'"))
+        self.actualizar()
+        self.assertEqual(self.plan['preparadas'],[])
+        self.assertNotIn('Úrsula Abad Montoro',[r['participante']['nombre_original'] for r in self.resumen['propuestas']])
+
     def test_equipo_incompleto_no_entra_en_preparados(self):
         self.crear(nombres=('Ana Pérez',))
         self.assertEqual(self.plan['preparadas'],[])
