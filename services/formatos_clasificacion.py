@@ -42,6 +42,18 @@ def _cabecera(pagina,palabras,e):
             elif t in ('cat','categoria'):campo='categoria'
             if campo and campo not in campos:campos[campo]=dict(p)
         if 'pos' not in campos or 'nombre' not in campos or not ('vela' in campos or 'pais' in campos):continue
+        # Algunas exportaciones Sailwave rotulan la bandera con un guion blando.
+        # Solo reconocerlo si está entre puesto y vela y sus valores publicados
+        # son códigos de tres letras; nunca deducir el país del nombre o del ID WS.
+        if perfil=='sailwave' and 'pais' not in campos and 'vela' in campos:
+            marcas=[p for p in banda if p['text'] in ('\xad','-','–')
+                    and rank['x1']<p['x0']<campos['vela']['x0']]
+            for marca in marcas:
+                valores=[w['text'] for w in palabras if w['top']>max(rank['bottom'],campos['vela']['bottom'])
+                         and marca['x0']-2<=w['x0']<campos['vela']['x0']-3]
+                if valores and all(re.fullmatch(r'[A-Z]{3}',v) for v in valores):
+                    campos['pais']=dict(marca)
+                    break
         portuguesa=e._normalizar(rank['text'])=='col' and 'nome' in textos
         combinada=portuguesa and 'pais' in campos and 'vela' in campos and any(p['text']=='/' for p in banda)
         if combinada:

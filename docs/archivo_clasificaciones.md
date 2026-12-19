@@ -19,6 +19,15 @@ El informe contiene rutas, huellas y recuentos, sin nombres de deportistas.
 Que un documento sea legible no confirma sus identidades ni demuestra por sí solo
 que todos sus datos sean correctos: deben comprobarse las advertencias y la vista previa.
 
+Las exportaciones Sailwave con un guion en la cabecera de país se reconocen
+únicamente si la columna situada entre puesto y vela contiene códigos publicados
+de tres letras. Nunca se deduce el país del nombre ni del identificador World Sailing.
+Un carácter NUL extraído de un PDF se conserva como texto visible `\u0000` en
+la evidencia; esa fila no propone identidades automáticas y requiere revisión.
+Esto permite guardar el resto del documento en PostgreSQL sin inventar el carácter.
+Cuando el archivo solo contiene una flota —por ejemplo, oro— se conserva ese
+alcance y sus puestos publicados; no se presenta como si contuviera la flota completa.
+
 ## Ensayo con datos deportivos vacíos
 
 Se probaron los servicios de creación de borradores, identificación y guardado

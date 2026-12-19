@@ -364,7 +364,7 @@ def mapear_filas(extraccion, mapeo, modo_nombres='manual'):
                 # Es una ausencia explícita de afiliación, no un club nuevo.
                 # La celda publicada se conserva íntegra en datos_originales.
                 miembro['club_original']=None
-        salida.append({'numero_fila': fuente['numero_fila'], 'pagina_origen': fuente['pagina_origen'],
+        fila={'numero_fila': fuente['numero_fila'], 'pagina_origen': fuente['pagina_origen'],
                        'datos_originales': {'columnas': {c['id']: c['nombre'] for c in extraccion['columnas']},
                                            'celdas': dict(fuente['celdas']),
                                            **({'cabecera_original': extraccion['cabecera_original']} if extraccion.get('cabecera_original') else {}),
@@ -374,7 +374,23 @@ def mapear_filas(extraccion, mapeo, modo_nombres='manual'):
                        'puntos': convertir_puntos(valor('puntos')),
                        'numero_vela_original': valor('numero_vela_original').replace('\n', ' ').strip() or None,
                        'categoria_original': valor('categoria_original').strip() or None,
-                       'participantes': miembros})
+                       'participantes': miembros}
+        # JSONB no admite U+0000. Conservar su representación visible en la
+        # evidencia y dejar la identidad para revisión, sin inventar el carácter.
+        contiene_nulo=False
+        def representable(valor):
+            nonlocal contiene_nulo
+            if isinstance(valor,str) and '\x00' in valor:
+                contiene_nulo=True
+                return valor.replace('\x00',r'\u0000')
+            if isinstance(valor,dict):return {k:representable(v) for k,v in valor.items()}
+            if isinstance(valor,list):return [representable(v) for v in valor]
+            return valor
+        fila=representable(fila)
+        if contiene_nulo:
+            fila['participantes']=[]
+            fila['datos_originales'].setdefault('avisos_extraccion',[]).append('Carácter NUL no representable: conservado como \\u0000; revisa la identidad en el PDF original.')
+        salida.append(fila)
     return salida
 
 
