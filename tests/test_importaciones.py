@@ -135,6 +135,12 @@ class PersistenciaImportaciones(unittest.TestCase):
                          'CREATE UNIQUE INDEX uq_competicion_id_clase ON competicion(id_competicion,id_clase);', esquema)
         esquema = re.sub(r'CREATE FUNCTION actualizar_fecha_importacion_clasificacion\(\).*?\$\$;', '', esquema, flags=re.S)
         esquema = re.sub(r'CREATE TRIGGER trg_importacion_actualizado_en.*?\(\);', '', esquema, flags=re.S)
+        # La conducta del disparador 008 se verifica en PostgreSQL; SQLite
+        # conserva las tablas pero no ejecuta funciones de disparador PL/pgSQL.
+        esquema = re.sub(r'CREATE OR REPLACE FUNCTION public.desmarcar_nacimiento_simulado\(\).*?\$\$;', '', esquema, flags=re.S)
+        esquema = re.sub(r'REVOKE ALL ON FUNCTION public.desmarcar_nacimiento_simulado\(\) FROM PUBLIC;', '', esquema)
+        esquema = re.sub(r'DROP TRIGGER IF EXISTS trg_desmarcar_nacimiento_simulado ON public.deportista;', '', esquema)
+        esquema = re.sub(r'CREATE TRIGGER trg_desmarcar_nacimiento_simulado.*?\(\);', '', esquema, flags=re.S)
         esquema = re.sub(r"COMMENT ON COLUMN\s+\S+\s+IS\s+'(?:''|[^'])*';", '', esquema, flags=re.S)
         esquema = re.sub(r'ALTER TABLE \w+ ENABLE ROW LEVEL SECURITY;', '', esquema)
         esquema = re.sub(r'ALTER VIEW \w+ SET \([^;]+;', '', esquema)

@@ -116,6 +116,7 @@ class TestAcceso(unittest.TestCase):
         self.at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app/main.py'), default_timeout=20)
         self.at.secrets['acceso'] = {'usuarios': CUENTAS}
         with patch.object(datos, 'crear_motor_lectura', return_value='motor') as motor, \
+             patch.object(datos, 'contar_nacimientos_simulados', return_value=0), \
              patch.object(datos, 'cargar_clubes', return_value=[]), \
              patch.object(datos, 'cargar_clases', return_value=[]), \
              patch.object(datos, 'buscar', return_value=[]), \
@@ -136,6 +137,7 @@ class TestAcceso(unittest.TestCase):
         self.at = AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app/main.py'), default_timeout=20)
         self.at.secrets['acceso'] = {'usuarios': CUENTAS}
         with patch.object(datos, 'crear_motor_lectura', return_value='motor'), \
+             patch.object(datos, 'contar_nacimientos_simulados', return_value=0), \
              patch.object(datos, 'cargar_clubes', return_value=[]) as clubes, \
              patch.object(datos, 'cargar_clases', return_value=[]), \
              patch.object(datos, 'buscar', return_value=[]), \

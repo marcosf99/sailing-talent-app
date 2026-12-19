@@ -333,10 +333,22 @@ def guardar_datos_regata(conexion,identificador,campos,competicion=None):
     actualizar_importacion(conexion,identificador,valores)
 
 
+def nacimiento_para_identidad(conexion, alias='d'):
+    """Los nacimientos ficticios no son evidencia para cotejar identidades.
+
+    to_jsonb permite desplegar antes de la migración: una marca ausente es NULL.
+    SQLite solo sirve al ensayo unitario de los servicios del esquema anterior.
+    """
+    assert alias=='d'
+    dialecto=getattr(getattr(conexion,'dialect',None),'name','postgresql')
+    if dialecto=='sqlite':return 'd.fecha_nacimiento'
+    return "CASE WHEN COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE) THEN NULL ELSE d.fecha_nacimiento END"
+
+
 def fichas_revision(conexion):
     """Datos mínimos para cotejar nombres y contexto sin extensiones PostgreSQL."""
-    filas = conexion.execute(text("""
-        SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,d.sexo,d.id_club,
+    filas = conexion.execute(text(f"""
+        SELECT d.dni,d.nombre,d.apellidos,{nacimiento_para_identidad(conexion)} AS fecha_nacimiento,d.sexo,d.id_club,
                c.nombre AS club,c.id_federacion,f.nombre AS federacion,
                m.tipo AS memoria_tipo,m.id_club AS memoria_club,m.nombre_normalizado AS memoria_nombre
         FROM public.deportista d
@@ -371,9 +383,9 @@ def aliases_revision(conexion, huella=None):
 
 
 def ficha_por_documento(conexion, dni):
-    r = conexion.execute(text("""
-        SELECT dni, nombre, apellidos, fecha_nacimiento, sexo, id_club
-        FROM public.deportista WHERE UPPER(dni)=:dni
+    r = conexion.execute(text(f"""
+        SELECT d.dni,d.nombre,d.apellidos,{nacimiento_para_identidad(conexion)} AS fecha_nacimiento,d.sexo,d.id_club
+        FROM public.deportista d WHERE UPPER(d.dni)=:dni
     """).columns(fecha_nacimiento=Date()), {'dni': dni.upper()}).mappings().first()
     return dict(r) if r else None
 
