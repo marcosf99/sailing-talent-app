@@ -67,6 +67,43 @@ class FormatosClasificacion(unittest.TestCase):
         self.assertEqual([p['nombre_original'] for p in filas[0]['participantes']],['Ana Lago','Luis Rios'])
         self.assertTrue(all(p.get('rol_propuesto') is None for p in filas[0]['participantes']))
 
+    def test_sailwave_guion_en_cabecera_de_pais_conserva_codigos_publicados(self):
+        for marca in ('-',):
+            with self.subTest(marca=marca):
+                cab=[(20,'Rank'),(80,marca),(140,'SailNo'),(220,'Helm'),(360,'WS_id'),(430,'Total'),(510,'Nett')]
+                pdf=crear_pdf([[['1','ESP','123','Ana Lago','ESPAL1','35','21'],
+                                ['2','GRE','124','Eva Mar','ESPEM2','40','25']]],encabezados=cab,
+                              posiciones=[20,80,140,220,360,430,510])
+                r=e.extraer_pdf(pdf)
+                fs=e.mapear_filas(r,e.sugerir_mapeo(r['columnas']),'automatico')
+                self.assertEqual([f['numero_vela_original'] for f in fs],['ESP 123','GRE 124'])
+                self.assertEqual([f['puntos'] for f in fs],[21,25])
+
+    def test_guion_sin_codigos_de_pais_no_se_interpreta_como_bandera(self):
+        cab=[(20,'Rank'),(80,'-'),(140,'SailNo'),(220,'Helm'),(360,'WS_id'),(430,'Total'),(510,'Nett')]
+        pdf=crear_pdf([[['1','99','123','Ana Lago','ESPAL1','35','21']]],encabezados=cab,
+                      posiciones=[20,80,140,220,360,430,510])
+        r=e.extraer_pdf(pdf)
+        fs=e.mapear_filas(r,e.sugerir_mapeo(r['columnas']),'automatico')
+        self.assertEqual(fs[0]['numero_vela_original'],'123')
+
+    def test_caracter_nulo_conserva_evidencia_y_no_propone_identidad(self):
+        cab=[(20,'Rank'),(80,'Nat'),(140,'SailNo'),(220,'Helm'),(360,'WS_id'),(430,'Total'),(510,'Nett')]
+        r=e.extraer_pdf(crear_pdf([[['1','GRE','123','Nika Lago','GRNL1','35','21'],
+                                    ['2','ESP','124','Ana Mar','ESPAM2','40','25']]],encabezados=cab,
+                                  posiciones=[20,80,140,220,360,430,510]))
+        r['filas'][0]['celdas']['c2']='Nika La\x00go'
+        r['filas'][0]['participantes_estructurados'][0]['nombre_original']='Nika La\x00go'
+        fs=e.mapear_filas(r,e.sugerir_mapeo(r['columnas']),'automatico')
+        self.assertEqual(fs[0]['datos_originales']['celdas']['c2'],r'Nika La\u0000go')
+        self.assertEqual(fs[0]['participantes'],[])
+        self.assertIn('NUL',fs[0]['datos_originales']['avisos_extraccion'][0])
+        self.assertEqual(fs[1]['participantes'][0]['nombre_original'],'Ana Mar')
+        from services.importaciones import preparar_filas
+        preparadas=preparar_filas(fs,'Internacional',1)
+        self.assertFalse(preparadas[0]['fila']['cumple_criterio'])
+        self.assertTrue(preparadas[1]['fila']['cumple_criterio'])
+
     def test_crewname_prevalece_sobre_columna_crew_de_edad(self):
         cab=[(20,'Rank'),(80,'SailNo'),(180,'HelmName'),(300,'CrewName'),
              (360,'Helm'),(420,'Crew'),(500,'Net'),(555,'Other')]
