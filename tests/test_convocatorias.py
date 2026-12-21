@@ -56,6 +56,11 @@ class Propuestas(unittest.TestCase):
         self.assertEqual(self.proponer([evidencia()],altura_min=160)[0]['estado'],'Por confirmar')
         self.assertEqual(self.proponer([evidencia(altura=155)],altura_min=160),[])
 
+    def test_edad_simulada_no_se_mezcla_con_cohorte_verificada(self):
+        ps=self.proponer([evidencia(),evidencia('D2',fecha_nacimiento_simulada=True)])
+        self.assertNotEqual(ps[0]['grupo_edad'],ps[1]['grupo_edad'])
+        self.assertEqual(sum(p['edad_simulada'] for p in ps),1)
+
     def test_rechaza_rangos_invalidos_y_tripulante_individual(self):
         for opciones in [dict(edad_min=20,edad_max=10),dict(altura_min=float('nan')),dict(peso_max=True)]:
             with self.assertRaises(ValueError):self.proponer([],**opciones)

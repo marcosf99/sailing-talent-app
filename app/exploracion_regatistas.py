@@ -1,5 +1,6 @@
 """Información para decidir a quién seguir, con el contexto de cada resultado."""
 import pandas as pd
+import altair as alt
 import streamlit as st
 from services import seguimiento
 from services.indice_resultados import COEFICIENTES_CLASE, desglose
@@ -25,8 +26,11 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             st.caption(p.get('club') or 'Club pendiente')
             st.write(p.get('clases_navegadas') or p.get('clases_activas') or 'Sin trayectoria registrada')
             st.caption(candidatos.edad_en_medicion(p.get('fecha_nacimiento'),fecha))
+            if p.get('fecha_nacimiento_simulada'):st.caption('Edad de prueba · nacimiento simulado')
             indice=f"{float(p.get('indice_resultados') or 0):.2f}".replace('.',',')
             st.markdown(f'Índice de resultados: **{indice}**')
+            st.markdown('**Señales para el seguimiento**')
+            for motivo in seguimiento.senales_observacion(p):st.caption(motivo)
             st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
                 [('mejor_internacional','Mejor internacional'),('mejor_nacional','Mejor nacional')]))
             if p.get('participaciones'):
@@ -58,7 +62,28 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
                 help='70 % del mejor resultado + 30 % de la media; pesos de nivel y clase, refuerzo top 10 y filtros actuales.')})
     st.caption('El índice, los recuentos y los mejores puestos usan el periodo y las clases seleccionados. Cada competición cuenta una vez por regatista; en dobles ambos miembros comparten el resultado. Es un orden de resultados registrados, no una estimación del talento: no ajusta por edad, tamaño de flota ni calidad de participantes. Usa los años de nacimiento para comparar edades similares.')
+    st.caption('La mejora de puestos compara dos regatas con las dos anteriores de la misma clase y nivel; no corrige diferencias de flota, condiciones o rivales. Cuatro resultados permiten describir un cambio, no demostrar progresión futura.')
     return filas
+
+
+def mostrar_evolucion_puestos(contenido,fecha,*,desde=None,clases=()):
+    filas=seguimiento.serie_puestos(contenido['resultados'],fecha,desde=desde,clases=clases)
+    st.subheader('Evolución de puestos')
+    if not filas:
+        st.info('No hay puestos válidos en esta selección para representar una evolución.');return
+    grupos=sorted({(r['clase'],r['nivel']) for r in filas})
+    clave='consulta_serie_puestos'
+    if st.session_state.get(clave) not in grupos:st.session_state.pop(clave,None)
+    grupo=st.selectbox('Clase y nivel de la serie',grupos,format_func=lambda g:' · '.join(g),key=clave)
+    marco=pd.DataFrame([{'Fecha':r['fecha'],'Puesto':r['puesto'],'Regata':r['competicion']}
+        for r in filas if (r['clase'],r['nivel'])==grupo])
+    grafico=alt.Chart(marco).mark_line(point=True).encode(
+        x=alt.X('Fecha:T',axis=alt.Axis(format='%d/%m/%Y',labelOverlap=True)),
+        y=alt.Y('Puesto:Q',scale=alt.Scale(reverse=True,zero=False),axis=alt.Axis(tickMinStep=1)),
+        tooltip=['Regata:N',alt.Tooltip('Fecha:T',format='%d/%m/%Y'),'Puesto:Q']).properties(height=240)
+    st.altair_chart(grafico,use_container_width=True)
+    st.caption('El primer puesto está arriba. Se muestran regatas de la misma clase y nivel dentro de los filtros actuales; no se comparan puntos netos de campeonatos distintos. Las flotas y rivales pueden variar.')
+    if len(marco)<4:st.caption('Menos de cuatro resultados: se muestra el historial, sin atribuir una señal de mejora.')
 
 
 def mostrar_desglose(contenido,fecha,*,desde=None,clases=()):

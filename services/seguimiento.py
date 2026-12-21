@@ -8,8 +8,13 @@ from services.indice_resultados import coeficiente_sql, PESO_MEJOR, PESO_MEDIA, 
 def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                      clase=None, nacimiento='Todos', anio_min=None, anio_max=None,
                      nivel=None, sexo=None, limite=501, clases=(), solo_activas=False,
-                     desde_resultados=None, orden='Resultados ponderados'):
+                     desde_resultados=None, orden='Resultados ponderados', objetivo='Explorar trayectorias'):
     fecha = queries._fecha(fecha)
+    objetivos={'Explorar trayectorias':None,
+        'Resultados destacados':'(r.top10_nacionales>0 OR r.top10_internacionales>0)',
+        'Experiencia internacional':'r.internacionales>0',
+        'Mejora de puestos':'t.mejora_puestos>0'}
+    if objetivo not in objetivos:raise ValueError('Selecciona un objetivo deportivo válido.')
     parametros = dict(busqueda=queries._patron(busqueda), fecha=fecha,
                       **queries._paginacion(limite,0))
     condiciones = ["""(LOWER(d.nombre || ' ' || d.apellidos) LIKE LOWER(:busqueda) ESCAPE '!'
@@ -47,6 +52,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             raise ValueError('Indica un inicio de periodo válido.')
         parametros['desde_resultados']=desde_resultados
     ordenes={
+        'Mejora de puestos':'t.mejora_puestos DESC NULLS LAST,r.indice_resultados DESC NULLS LAST,d.dni',
         'Resultados ponderados': 'COALESCE(r.indice_resultados,0) DESC, COALESCE(r.mejor_valor,0) DESC, r.mejor_internacional ASC NULLS LAST, r.mejor_nacional ASC NULLS LAST, r.mejor_autonomico ASC NULLS LAST, r.ultima_regata DESC NULLS LAST, d.dni',
         'Actividad reciente':'r.ultima_regata DESC NULLS LAST,d.apellidos,d.nombre,d.dni',
         'Participaciones nacionales e internacionales':'(COALESCE(r.nacionales,0)+COALESCE(r.internacionales,0)) DESC,d.apellidos,d.nombre,d.dni',
@@ -72,13 +78,17 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             raise ValueError('Selecciona un nivel válido.')
         condiciones.append('EXISTS (SELECT 1 FROM resultados rn WHERE rn.dni_deportista=d.dni AND rn.nivel=:nivel)')
         parametros['nivel']=nivel
+    if objetivos[objetivo]:condiciones.append(objetivos[objetivo])
+    dialecto=getattr(getattr(engine,'dialect',None),'name','postgresql')
+    simulada=('COALESCE(d.fecha_nacimiento_simulada,FALSE)' if dialecto=='sqlite' else
+        "COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE)")
     coeficiente, pesos_clase = coeficiente_sql()
     parametros.update(pesos_clase)
     parametros.update(indice_peso_mejor=PESO_MEJOR,indice_peso_media=PESO_MEDIA,indice_top10=REFUERZO_TOP10)
     elegible="CASE WHEN valor>0 AND (hay_superiores=0 OR nivel IN ('Nacional','Internacional')) THEN valor END"
     sql = ("""
         WITH resultados AS (
-            SELECT fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,
+            SELECT fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,cr.nombre AS clase,
                    MIN(p.posicion_general) AS puesto,
                    MAX("""+coeficiente+""") AS coeficiente_clase
             FROM public.forma_parte fp
@@ -88,7 +98,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             WHERE co.fecha_inicio<=:fecha"""+
             (" AND cr.nombre IN :clases" if elegidas else "")+
             (" AND co.fecha_inicio>=:desde_resultados" if desde_resultados is not None else "")+"""
-            GROUP BY fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio
+            GROUP BY fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,cr.nombre
         ), valorados AS (
             SELECT *, CASE WHEN puesto>0 THEN
                 (CASE nivel WHEN 'Internacional' THEN 1000.0 WHEN 'Nacional' THEN 100.0
@@ -104,6 +114,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             SELECT dni_deportista, COUNT(*) AS participaciones,
                 SUM(CASE WHEN nivel='Nacional' THEN 1 ELSE 0 END) AS nacionales,
                 SUM(CASE WHEN nivel='Internacional' THEN 1 ELSE 0 END) AS internacionales,
+                SUM(CASE WHEN nivel='Nacional' AND puesto<=10 THEN 1 ELSE 0 END) AS top10_nacionales,
+                SUM(CASE WHEN nivel='Internacional' AND puesto<=10 THEN 1 ELSE 0 END) AS top10_internacionales,
                 MIN(CASE WHEN nivel='Nacional' THEN puesto END) AS mejor_nacional,
                 MIN(CASE WHEN nivel='Internacional' THEN puesto END) AS mejor_internacional,
                 MIN(CASE WHEN nivel='Autonomico' THEN puesto END) AS mejor_autonomico,
@@ -113,6 +125,22 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                     AVG("""+elegible+""")*:indice_peso_media,0) AS indice_resultados,
                 COUNT("""+elegible+""") AS resultados_valorados
             FROM ordenados GROUP BY dni_deportista
+        ), cronologia AS (
+            SELECT *,ROW_NUMBER() OVER (PARTITION BY dni_deportista,clase,nivel
+                ORDER BY fecha_inicio DESC,id_competicion DESC) AS reciente
+            FROM resultados WHERE puesto>0
+        ), comparables AS (
+            SELECT dni_deportista,clase,nivel,MAX(fecha_inicio) AS ultima,
+                AVG(CASE WHEN reciente<=2 THEN puesto*1.0 END) AS media_reciente,
+                AVG(CASE WHEN reciente>2 THEN puesto*1.0 END) AS media_anterior
+            FROM cronologia WHERE reciente<=4 GROUP BY dni_deportista,clase,nivel
+            HAVING COUNT(*)=4 AND MIN(CASE WHEN reciente<=2 THEN fecha_inicio END)>
+                MAX(CASE WHEN reciente>2 THEN fecha_inicio END)
+        ), tendencias AS (
+            SELECT *,media_anterior-media_reciente AS mejora_puestos,
+                ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY ultima DESC,
+                    CASE nivel WHEN 'Internacional' THEN 0 WHEN 'Nacional' THEN 1 ELSE 2 END,clase) AS preferencia
+            FROM comparables
         ), clases AS (
             SELECT fp.dni_deportista,
                 STRING_AGG(DISTINCT cl.nombre, ', ' ORDER BY cl.nombre) AS clases_navegadas,
@@ -124,10 +152,12 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             WHERE u.fecha_inicio<=:fecha
             GROUP BY fp.dni_deportista
         )
-        SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,d.sexo,d.id_club,
+        SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,"""+simulada+""" AS fecha_nacimiento_simulada,d.sexo,d.id_club,
             c.nombre AS club,c.id_federacion,f.nombre AS federacion,cl.clases_activas,cl.clases_navegadas,
             COALESCE(r.participaciones,0) AS participaciones,
             COALESCE(r.nacionales,0) AS nacionales,COALESCE(r.internacionales,0) AS internacionales,
+            COALESCE(r.top10_nacionales,0) AS top10_nacionales,COALESCE(r.top10_internacionales,0) AS top10_internacionales,
+            t.clase AS clase_tendencia,t.nivel AS nivel_tendencia,t.media_anterior,t.media_reciente,t.mejora_puestos,
             r.mejor_nacional,r.mejor_internacional,r.mejor_autonomico,r.ultima_regata,
             COALESCE(r.indice_resultados,0) AS indice_resultados,COALESCE(r.mejor_valor,0) AS mejor_valor,
             COALESCE(r.resultados_valorados,0) AS resultados_valorados
@@ -135,6 +165,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         LEFT JOIN public.club c ON c.id_club=d.id_club
         LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         LEFT JOIN resumen r ON r.dni_deportista=d.dni
+        LEFT JOIN tendencias t ON t.dni_deportista=d.dni AND t.preferencia=1
         LEFT JOIN clases cl ON cl.dni_deportista=d.dni
         WHERE """+' AND '.join(condiciones)+"""
         ORDER BY """+ordenes[orden]+""" LIMIT :limite OFFSET :desplazamiento
@@ -144,6 +175,34 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     with engine.connect() as c:
         return [dict(r) for r in c.execute(consulta.columns(
             fecha_nacimiento=Date(),ultima_regata=Date()),parametros).mappings()]
+
+
+def senales_observacion(persona):
+    """Razones descriptivas, nunca una predicción ni una probabilidad de talento."""
+    if not persona.get('participaciones'):return ['Sin resultados en el periodo: no hay señal deportiva para valorar.']
+    motivos=[]
+    for campo,etiqueta in [('top10_internacionales','top 10 internacionales'),('top10_nacionales','top 10 nacionales')]:
+        if persona.get(campo):motivos.append(f"{persona[campo]} resultados entre los {etiqueta}.")
+    if persona.get('mejora_puestos') is not None:
+        antes=float(persona['media_anterior']);ahora=float(persona['media_reciente'])
+        motivos.append(f"{persona['clase_tendencia']} · {persona['nivel_tendencia']}: puesto medio {antes:g} → {ahora:g} en las últimas cuatro regatas comparables.")
+    if not motivos and persona.get('internacionales'):motivos.append('Experiencia internacional registrada en la selección.')
+    if not motivos:motivos.append('Trayectoria registrada; revisa los resultados y su contexto antes de priorizar el seguimiento.')
+    return motivos
+
+
+def serie_puestos(resultados, fecha, *, desde=None, clases=()):
+    """Deduplica y filtra antes de representar; no mezcla clases ni niveles."""
+    eventos={}
+    for r in resultados:
+        f=r['fecha_inicio']
+        if f>fecha or desde is not None and f<desde or clases and r['clase'] not in clases:continue
+        puesto=r.get('posicion_general',r.get('puesto'))
+        if puesto is None or puesto<=0:continue
+        clave=r.get('id_competicion') or (r['competicion'],f,r['clase'],r['nivel'])
+        if clave not in eventos or puesto<eventos[clave]['puesto']:
+            eventos[clave]=dict(competicion=r['competicion'],fecha=f,clase=r['clase'],nivel=r['nivel'],puesto=puesto)
+    return sorted(eventos.values(),key=lambda r:(r['fecha'],r['clase'],r['nivel'],r['competicion']))
 
 
 def resumen_deportivo(resultados, fecha):
