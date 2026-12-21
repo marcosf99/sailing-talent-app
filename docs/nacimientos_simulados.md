@@ -12,7 +12,7 @@ y un disparador: al cambiar posteriormente la fecha de nacimiento se elimina
 automáticamente su marca de simulación. Para confirmar una fecha real que
 casualmente sea idéntica a la simulada hay que desmarcarla expresamente.
 
-## Criterios de la versión 1
+## Criterios de la versión actual
 
 - Se conservan las fechas ya registradas. En esta primera ejecución las 1.538
   fichas estaban sin fecha y todas disponían de resultados.
@@ -30,16 +30,29 @@ casualmente sea idéntica a la simulada hay que desmarcarla expresamente.
   https://events.ilcasailing.org/public/site/faq/sailor
 - Dentro de los límites anteriores, la primera clase sirve de supuesto práctico
   para construir un conjunto de pruebas: Optimist 8–15 años; ILCA 4 11–17;
-  420 y 29er 12–20; ILCA 6 13–25; ILCA 7 15–35; 470 y 49er 16–35.
+  29er 12–20; ILCA 6 13–25; ILCA 7 15–35; 470 y 49er 16–35.
+  Cuando hay trayectoria en **420**, se prioriza el rango habitual **15–18 años
+  durante esa etapa**, tomando la primera y última regata de 420 como referencias.
+  La fecha no se elige únicamente a partir de una aparición anterior en Optimist.
   **Estos intervalos no son reglas de elegibilidad ni edades ideales.**
 - Si la evidencia exige ampliar ese supuesto práctico se conserva la evidencia:
   las edades máster mantienen su intervalo publicado y una aparición juvenil
-  temprana amplía lo mínimo necesario el rango de edad. Diez fichas necesitaron
-  esta ampliación: siete máster y tres apariciones tempranas.
+  temprana amplía lo mínimo necesario el rango de edad. Una trayectoria larga en
+  420 puede contener participaciones fuera de 15–18: se registra la excepción,
+  no se convierte ese rango habitual en una prohibición real de competir.
 - La fecha dentro del intervalo se obtiene de una semilla reproducible de la
   versión y del identificador de ficha. No intervienen el nombre, sexo, club,
   nivel deportivo, puntos ni puestos. Cambiar el orden de las regatas no cambia
   la fecha. Una contradicción entre límites explícitos detiene esa asignación.
+- Una edad aportada por el usuario se utiliza con su fecha de referencia para
+  acotar el nacimiento. Conocer la edad no identifica el día y mes reales:
+  la fecha completa obtenida sigue marcada como simulada.
+
+La versión inicial usaba 12–20 años para una primera clase 420 y podía elegir
+la fecha solo a partir de Optimist. La versión `nacimientos_sinteticos_v2_420`
+corrige ese criterio. Al revisar los datos existentes se conservan las fechas
+verificadas y las simuladas que ya encajan en el intervalo corregido; no se
+vuelve a sortear la fecha de todos los regatistas.
 
 ## Aplicación y conservación
 
@@ -52,6 +65,11 @@ posteriores a su límite.
 
 La copia previa, el plan por ficha con intervalos y evidencias, los cierres y
 las verificaciones se guardan fuera de Git en `.local/nacimientos_simulados/`.
+La revisión de 420 conserva su propia copia y plan en
+`.local/nacimientos_420_v2/`. Antes de recalcular cierres, solo se revierten los
+producidos por la simulación anterior si sus fechas, composición y demás datos
+siguen coincidiendo con el registro de esa operación. Los cierres modificados
+posteriormente por el usuario se conservan.
 No se ejecuta una restauración automática. Para retirar la simulación deben
 comprobarse las fechas vigentes y los cierres antes de restaurar los anteriores,
 sin sobrescribir correcciones reales posteriores.

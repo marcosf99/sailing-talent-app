@@ -48,4 +48,33 @@ class SimulacionNacimientos(unittest.TestCase):
         r=generar('x',[dict(clase='Optimist',inicio=date(2024,2,29),fin=date(2024,3,1),categoria='u13M')])
         self.assertTrue(r['fecha']<date(2024,2,29))
 
+    def test_paso_optimist_420_prioriza_etapa_420(self):
+        apariciones=[ap('Optimist',2022,'u16W'),ap('Optimist',2023,'u16W'),
+            ap('420',2024,'u17W'),ap('420',2026,'u19W')]
+        for clave in ('persona1','persona2','persona3'):
+            r=generar(clave,apariciones,hoy=date(2026,12,21))
+            self.assertEqual(r['clase_referencia'],'420')
+            for a in apariciones[2:]:
+                edad=a['inicio'].year-r['fecha'].year-((a['inicio'].month,a['inicio'].day)<(r['fecha'].month,r['fecha'].day))
+                self.assertTrue(15<=edad<=18)
+
+    def test_edad_aportada_no_inventa_fecha_verificada(self):
+        aps=[ap('Optimist',2023,'u16W'),ap('420',2024,'u17W'),ap('420',2026,'u19W')]
+        r=generar('persona',aps,hoy=date(2026,12,21),edad_conocida=18,fecha_edad=date(2026,12,21))
+        n=r['fecha'];edad=2026-n.year-((12,21)<(n.month,n.day))
+        self.assertEqual(edad,18)
+        self.assertEqual(n.year,2008)
+        self.assertTrue(any(e.get('edad_aportada')==18 for e in r['evidencias']))
+
+    def test_trayectoria_larga_420_admite_excepcion_sin_borrar_regatas(self):
+        aps=[ap('420',2022,'u17M'),ap('420',2026,'u19M')]
+        r=generar('persona',aps,hoy=date(2026,12,21))
+        self.assertTrue(r['rango_ampliado'])
+        for a in aps:
+            lo,hi,_=restricciones(a);self.assertTrue(lo<=r['fecha']<=hi)
+
+    def test_edad_aportada_incompatible_se_deja_para_revision(self):
+        with self.assertRaises(ValueError):
+            generar('persona',[ap('Optimist',2026)],hoy=date(2026,12,21),edad_conocida=30)
+
 if __name__=='__main__':unittest.main()
