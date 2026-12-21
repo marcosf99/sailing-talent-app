@@ -218,3 +218,55 @@ class Seguimiento(unittest.TestCase):
         self.assertEqual(sum(r['regatas'] for r in filas),3)
         self.assertEqual(sum(r['podios'] for r in filas),1)
         self.assertNotIn('puntos',filas[0])
+
+    def preparar_progresion(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql('DELETE FROM participa_en')
+            for i,puesto in enumerate((40,30,10,8),10):
+                fecha=f'2026-{i-9:02d}-01'
+                c.exec_driver_sql("INSERT INTO competicion(id_competicion,nombre,fecha_inicio,fecha_fin,nivel,id_clase) VALUES (?,?,?,?, 'Nacional',2)",(i,'Serie '+str(i),fecha,fecha))
+                c.exec_driver_sql('INSERT INTO participa_en VALUES (3,?,?,NULL,1)',(i,puesto))
+
+    def test_mejora_comparable_y_no_duplicada(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            c.exec_driver_sql('INSERT INTO participa_en VALUES (2,13,18,NULL,1)')
+        r=self.leer(objetivo='Mejora de puestos')[0]
+        self.assertEqual(r['dni'],'D1')
+        self.assertEqual((r['media_anterior'],r['media_reciente'],r['mejora_puestos']),(35,9,26))
+        self.assertEqual((r['clase_tendencia'],r['nivel_tendencia']),('420','Nacional'))
+        self.assertEqual(r['participaciones'],4)
+        self.assertEqual(r['top10_nacionales'],2)
+
+    def test_objetivo_filtra_antes_del_limite(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO competicion(id_competicion,nombre,fecha_inicio,fecha_fin,nivel,id_clase) VALUES (20,'Mundial','2026-05-01','2026-05-01','Internacional',2)")
+            c.exec_driver_sql('INSERT INTO participa_en VALUES (2,20,1,NULL,1)')
+        self.assertEqual(self.leer(objetivo='Mejora de puestos',limite=1)[0]['dni'],'D1')
+        self.assertEqual({r['dni'] for r in self.leer(objetivo='Experiencia internacional')},{'D1','D2'})
+        self.assertEqual(self.leer(objetivo='Resultados destacados',limite=1)[0]['mejor_internacional'],1)
+
+    def test_no_inventa_mejora_con_pocas_regatas_o_flotas_distintas(self):
+        self.preparar_progresion()
+        self.assertEqual(self.leer(objetivo='Mejora de puestos',desde_resultados=date(2026,3,1)),[])
+        self.assertEqual(s.listar_regatistas(self.engine,fecha=date(2026,2,15),objetivo='Mejora de puestos'),[])
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE competicion SET nivel='Internacional' WHERE id_competicion IN (12,13)")
+        self.assertEqual(self.leer(objetivo='Mejora de puestos'),[])
+
+    def test_no_usa_orden_tecnico_como_progresion_mismo_dia(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE competicion SET fecha_inicio='2026-01-01',fecha_fin='2026-01-01' WHERE id_competicion>=10")
+        self.assertEqual(self.leer(objetivo='Mejora de puestos'),[])
+
+    def test_marca_edad_y_objetivo_invalido(self):
+        with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento_simulada=TRUE WHERE dni='D1'")
+        self.assertTrue(next(r for r in self.leer() if r['dni']=='D1')['fecha_nacimiento_simulada'])
+        with self.assertRaises(ValueError):self.leer(objetivo='talento garantizado')
+
+    def test_curva_respeta_periodo_clases_y_deduplicacion(self):
+        r=dict(id_competicion=1,competicion='Copa',fecha_inicio=date(2025,5,1),clase='420',nivel='Nacional',posicion_general=10)
+        serie=s.serie_puestos([r,dict(r,posicion_general=8),dict(r,id_competicion=2,clase='Optimist'),dict(r,id_competicion=3,fecha_inicio=date(2027,1,1))],date(2026,1,1),clases=['420'])
+        self.assertEqual(len(serie),1);self.assertEqual(serie[0]['puesto'],8)
+        self.assertEqual(s.serie_puestos([r],date(2026,1,1),desde=date(2026,1,1)),[])

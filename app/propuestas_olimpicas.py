@@ -65,6 +65,8 @@ def mostrar(proveedor,fecha,motor,lectura):
     propuestas=resultado['propuestas']
     if not propuestas:
         st.info('No hay resultados compatibles. Amplía el periodo, revisa las clases de procedencia o permite estudiar un cambio de puesto.');return
+    if any(v.get('edad_simulada') for v in propuestas):
+        st.info('Hay propuestas con edades simuladas. Se agrupan por separado para ensayar el seguimiento; hay que verificar los nacimientos antes de valorar una convocatoria real.')
     st.caption(f"{len({v['dni'] for v in propuestas})} regatistas con evidencias compatibles · {sum(v['estado']=='Por confirmar' for v in propuestas)} perfiles de procedencia con datos por confirmar.")
     st.caption('Se comparan por separado las clases de procedencia y las franjas de dos años. Una persona puede aparecer en varias procedencias. Los datos ausentes se mantienen pendientes.')
     with st.expander('Criterio del orden'):
@@ -91,6 +93,7 @@ def mostrar(proveedor,fecha,motor,lectura):
                         a.metric('Índice de resultados',f"{persona['indice']:.1f}")
                         b.metric('Regatas',persona['regatas'])
                         c.metric('Edad',persona['edad'] if persona['edad'] is not None else 'Pendiente')
+                        if persona.get('edad_simulada'):st.caption('Edad simulada · verificar antes de una convocatoria real')
                         mejor=persona['mejor']
                         st.write(f"Mejor evidencia: {mejor['puesto']}.º · {mejor['competicion']} · {mejor['nivel']} · {mejor['fecha_inicio']:%d/%m/%Y}")
                         if persona['pendientes']:st.warning(' · '.join(persona['pendientes']))

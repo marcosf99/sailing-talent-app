@@ -950,6 +950,8 @@ desglose, con el mismo periodo y clases de la búsqueda: pesos, coeficientes,
 refuerzo, valor y aportaciones del mejor resultado y de la media. La suma de
 aportaciones reproduce el índice. La fórmula, los ejemplos y sus limitaciones
 se documentan en [Índice de resultados](docs/indice_resultados.md).
+Los objetivos de búsqueda, las señales de observación y el gráfico de evolución
+se describen en [Exploración deportiva](docs/exploracion_deportiva.md).
 No se usan los puntos publicados por regatas distintas como
 una escala común. El índice es una propuesta de ordenación descriptiva, no un
 modelo validado de talento: no ajusta por edad, tamaño de flota ni nivel real de

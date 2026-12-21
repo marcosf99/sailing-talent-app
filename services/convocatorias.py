@@ -35,6 +35,9 @@ def cargar_evidencias(engine,clases,desde,hasta,federacion=None,club=None):
             if type(valor) is not int or valor<=0:raise ValueError('Selecciona un ámbito válido.')
             condiciones.append(('c.id_federacion' if campo=='federacion' else 'd.id_club')+'=:'+campo)
             parametros[campo]=valor
+    dialecto=getattr(getattr(engine,'dialect',None),'name','postgresql')
+    simulada=('COALESCE(d.fecha_nacimiento_simulada,FALSE)' if dialecto=='sqlite' else
+        "COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE)")
     consulta=text('''WITH resultados AS (
         SELECT fp.dni_deportista,co.id_clase,co.id_competicion,co.nombre competicion,
             co.fecha_inicio,co.nivel,MIN(p.posicion_general) puesto,
@@ -48,7 +51,7 @@ def cargar_evidencias(engine,clases,desde,hasta,federacion=None,club=None):
         SELECT m.*,ROW_NUMBER() OVER(PARTITION BY dni_deportista ORDER BY fecha DESC,id_registro DESC) orden
         FROM public.registro_antropometrico m WHERE fecha<=:hasta
     )
-    SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,d.sexo,d.id_club,c.nombre club,
+    SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,'''+simulada+''' AS fecha_nacimiento_simulada,d.sexo,d.id_club,c.nombre club,
         c.id_federacion,f.nombre federacion,cl.nombre clase,cl.numero_tripulantes,r.*,
         m.fecha fecha_medicion,m.altura,m.peso,m.envergadura
     FROM resultados r JOIN public.deportista d ON d.dni=r.dni_deportista
@@ -110,7 +113,10 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
         indice=calculo['indice']
         mejores={nivel:min((r['puesto'] for r in valorados if r['nivel']==nivel),default=None) for nivel in PESOS}
         edad_grupo=f'{edad//2*2}–{edad//2*2+1} años' if edad is not None else 'Nacimiento pendiente'
+        simulada=bool(nacimiento and p.get('fecha_nacimiento_simulada'))
+        if simulada:edad_grupo+=' · simulada'
         propuestas.append(dict(p,destino=destino,puesto_objetivo=rol,edad=edad,grupo_edad=edad_grupo,
+            edad_simulada=simulada,
             estado='Por confirmar' if pendientes else 'Para observación',pendientes=pendientes,
             indice=indice,regatas=len(resultados),mejores=mejores,ultima=max(r['fecha_inicio'] for r in resultados),
             roles=sorted(roles),adaptacion=DESTINOS[destino]['doble'] and rol not in roles,evidencias=valorados,

@@ -174,10 +174,26 @@ def configuracion():
     return proveedor, fecha
 
 
+def cambiar_objetivo_consulta():
+    if st.session_state.get('consulta_objetivo')=='Mejora de puestos':
+        st.session_state['consulta_orden']='Mejora de puestos'
+    elif st.session_state.get('consulta_orden')=='Mejora de puestos':
+        st.session_state['consulta_orden']='Resultados ponderados'
+
+
 def pagina_consulta():
     st.title("Sailing Talent")
     st.write("Consulta de regatistas y seguimiento de su trayectoria deportiva.")
-    st.caption("Explora la actividad deportiva y completa los datos necesarios para estudiar la evolución por edad.")
+    st.caption('Encuentra perfiles para observar, revisa sus evidencias y estudia su posible transición de clase.')
+    objetivo=st.radio('¿A quién quieres observar?',
+        ['Explorar trayectorias','Resultados destacados','Mejora de puestos','Experiencia internacional'],
+        horizontal=True,key='consulta_objetivo',on_change=cambiar_objetivo_consulta)
+    explicaciones={
+        'Explorar trayectorias':'Elige una clase o busca un regatista. Las clases marcadas se combinan con Y.',
+        'Resultados destacados':'Al menos un top 10 nacional o internacional en el periodo y las clases de resultados seleccionadas.',
+        'Mejora de puestos':'Compara las dos regatas más recientes con las dos anteriores de la misma clase y nivel. Se requieren cuatro resultados y periodos sin solapamiento.',
+        'Experiencia internacional':'Perfiles con resultados internacionales en el periodo y las clases de resultados seleccionadas.'}
+    st.caption(explicaciones[objetivo])
 
     proveedor, fecha = PROVEEDOR, FECHA
 
@@ -206,32 +222,33 @@ def pagina_consulta():
     periodo=a.selectbox('Periodo de resultados',['Todo el historial','Últimos 5 años','Últimos 24 meses','Año de consulta'],key='consulta_periodo',
         help='Durante las pruebas se utiliza todo el historial por defecto, incluidas las temporadas 21/22 y 22/23. Siempre se excluyen regatas posteriores a la fecha de consulta.')
     orden=b.selectbox('Ordenar exploración',['Resultados ponderados','Actividad reciente',
-        'Participaciones nacionales e internacionales','Nombre','Nacimiento pendiente'],key='consulta_orden')
+        'Participaciones nacionales e internacionales','Mejora de puestos','Nombre','Nacimiento pendiente'],key='consulta_orden')
     anos=5 if periodo=='Últimos 5 años' else 2
     desde=(date(fecha.year-anos,fecha.month,min(fecha.day,monthrange(fecha.year-anos,fecha.month)[1])) if periodo in ('Últimos 24 meses','Últimos 5 años')
         else date(fecha.year,1,1) if periodo=='Año de consulta' else None)
-    with st.form("buscar_regatistas"):
-        izquierda, derecha = st.columns(2)
-        with izquierda:
-            texto = st.text_input("Nombre, apellidos o club", placeholder="Ej.: Alba o Portosín")
-        with derecha:
-            club = st.selectbox(
-                "Club", [None] + list(etiquetas_club),
-                format_func=lambda c: "Todos los clubes" if c is None else etiquetas_club[c], key="club",
-            )
-        a,b,c=st.columns(3)
-        sexo=a.selectbox('Sexo',[None,'Femenino','Masculino','Sin registrar'],
-            format_func=lambda v:v or 'Todos',key='consulta_filtro_sexo')
-        nacimiento=b.selectbox('Fecha de nacimiento',['Todos','Pendiente','Conocido'],key='consulta_filtro_nacimiento')
-        nivel=c.selectbox('Con resultados de nivel',[None,'Autonomico','Nacional','Internacional'],
-            format_func=lambda v:('Autonómico' if v=='Autonomico' else v) or 'Cualquier nivel',key='consulta_filtro_nivel')
-        cohorte=st.checkbox('Filtrar por año de nacimiento',key='consulta_filtro_cohorte')
-        a,b=st.columns(2)
-        anio_min=a.number_input('Año de nacimiento desde',min_value=1900,max_value=fecha.year,
-            value=min(2010,fecha.year),step=1,key='consulta_filtro_anio_min')
-        anio_max=b.number_input('Año de nacimiento hasta',min_value=1900,max_value=fecha.year,
-            value=min(2015,fecha.year),step=1,key='consulta_filtro_anio_max')
-        buscar = st.form_submit_button("Buscar", type="primary")
+    with st.expander('Más filtros: nombre, club, sexo y edad'):
+        with st.form("buscar_regatistas"):
+            izquierda, derecha = st.columns(2)
+            with izquierda:
+                texto = st.text_input("Nombre, apellidos o club", placeholder="Ej.: Alba o Portosín")
+            with derecha:
+                club = st.selectbox(
+                    "Club", [None] + list(etiquetas_club),
+                    format_func=lambda c: "Todos los clubes" if c is None else etiquetas_club[c], key="club",
+                )
+            a,b,c=st.columns(3)
+            sexo=a.selectbox('Sexo',[None,'Femenino','Masculino','Sin registrar'],
+                format_func=lambda v:v or 'Todos',key='consulta_filtro_sexo')
+            nacimiento=b.selectbox('Fecha de nacimiento',['Todos','Pendiente','Conocido'],key='consulta_filtro_nacimiento')
+            nivel=c.selectbox('Con resultados de nivel',[None,'Autonomico','Nacional','Internacional'],
+                format_func=lambda v:('Autonómico' if v=='Autonomico' else v) or 'Cualquier nivel',key='consulta_filtro_nivel')
+            cohorte=st.checkbox('Filtrar por año de nacimiento',key='consulta_filtro_cohorte')
+            a,b=st.columns(2)
+            anio_min=a.number_input('Año de nacimiento desde',min_value=1900,max_value=fecha.year,
+                value=min(2010,fecha.year),step=1,key='consulta_filtro_anio_min')
+            anio_max=b.number_input('Año de nacimiento hasta',min_value=1900,max_value=fecha.year,
+                value=min(2015,fecha.year),step=1,key='consulta_filtro_anio_max')
+            buscar = st.form_submit_button("Buscar", type="primary")
     if buscar:
         if cohorte and (anio_min>anio_max or nacimiento=='Pendiente'):
             st.error('Comprueba los años indicados. Las fichas sin nacimiento no pueden filtrarse por año.');return
@@ -243,8 +260,18 @@ def pagina_consulta():
     filtros={k:v for k,v in st.session_state.get('consulta_filtros',{}).items() if k!='clase'}
     filtros.update(clases=tuple(seleccion or ()),solo_activas=ambito=='Solo clases activas',
         desde_resultados=desde,orden=orden,limite=13)
+    if objetivo!='Explorar trayectorias':filtros['objetivo']=objetivo
+    adicionales=[]
+    if criterios[0]:adicionales.append('Búsqueda: '+criterios[0])
+    if criterios[1]:adicionales.append(etiquetas_club.get(criterios[1],'Club seleccionado'))
+    if filtros.get('sexo'):adicionales.append(filtros['sexo'])
+    if filtros.get('nacimiento','Todos')!='Todos':adicionales.append('Nacimiento: '+filtros['nacimiento'])
+    if filtros.get('nivel'):adicionales.append('Nivel: '+filtros['nivel'])
+    if filtros.get('anio_min') or filtros.get('anio_max'):
+        adicionales.append(f"Nacimiento: {filtros.get('anio_min') or '…'}–{filtros.get('anio_max') or '…'}")
+    if adicionales:st.caption('Filtros adicionales aplicados: '+' · '.join(adicionales))
 
-    if not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel','sexo')) and filtros.get('nacimiento','Todos')=='Todos':
+    if objetivo=='Explorar trayectorias' and not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel','sexo')) and filtros.get('nacimiento','Todos')=='Todos':
         st.info('Selecciona una clase para explorar trayectorias, o busca por nombre, club o año de nacimiento. Para preparar una convocatoria, abre Transición olímpica y comparación.')
         return
 
@@ -253,7 +280,7 @@ def pagina_consulta():
             filas = lectura((proveedor,"explorar",VERSION_INDICE,criterios,fecha,tuple(sorted(filtros.items()))),
                 datos.buscar,conexion,*criterios,fecha,**filtros)
         if not filas:
-            st.info("No se han encontrado regatistas. Prueba con otro nombre o club.")
+            st.info('No se han encontrado regatistas con este objetivo y estos filtros. Amplía el periodo, revisa las clases o utiliza Explorar trayectorias.')
             return
         if len(filas) > 12:
             st.info("Se muestran los primeros 12 perfiles del orden deportivo elegido. Selecciona una clase, club o cohorte para acotar la exploración.")
@@ -290,6 +317,8 @@ def pagina_consulta():
         st.warning('Fecha de nacimiento pendiente: es prioritaria para comparar esta trayectoria por edad.')
     else:
         st.caption('Nacimiento: '+nacimiento.strftime('%d/%m/%Y'))
+        if personas[dni].get('fecha_nacimiento_simulada'):
+            st.caption('Nacimiento simulado: la edad sirve para ensayos y requiere verificación para una decisión deportiva real.')
     if acceso.puede_editar():
         gestion_deportistas.acceso_edicion(proveedor,dni,PAGINA_GESTION,clave='consulta_editar_ficha')
     a, b, c = st.columns(3)
@@ -302,6 +331,7 @@ def pagina_consulta():
 
     resultados, fisico, equipos, informes_tecnicos = st.tabs(["Resultados deportivos", "Evolución física", "Trayectoria y equipos", "Informes técnicos"])
     with resultados:
+        exploracion_regatistas.mostrar_evolucion_puestos(contenido,fecha,desde=desde,clases=seleccion)
         exploracion_regatistas.mostrar_desglose(contenido,fecha,desde=desde,clases=seleccion)
         exploracion_regatistas.mostrar_resumen(contenido,fecha)
         st.subheader("Resultados deportivos")

@@ -54,6 +54,33 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.exception),0)
         self.assertTrue(any('1538' in w.value and 'simulada' in w.value for w in at.warning))
 
+    def test_objetivo_deportivo_permite_explorar_sin_elegir_clase(self):
+        self.app.session_state['consulta_clases']=[]
+        with patch.object(datos,'buscar',side_effect=buscar) as consulta:
+            at=self.app.run()
+            consulta.assert_not_called()
+            at.radio(key='consulta_objetivo').set_value('Resultados destacados').run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(consulta.call_args.kwargs['objetivo'],'Resultados destacados')
+            self.assertEqual(consulta.call_args.kwargs['limite'],13)
+
+    def test_mejora_se_ordena_por_cambio_y_respeta_clases(self):
+        with patch.object(datos,'buscar',side_effect=buscar) as consulta:
+            at=self.app.run()
+            at.radio(key='consulta_objetivo').set_value('Mejora de puestos').run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(at.selectbox(key='consulta_orden').value,'Mejora de puestos')
+            self.assertEqual(consulta.call_args.kwargs['clases'],('Optimist',))
+            self.assertEqual(consulta.call_args.kwargs['objetivo'],'Mejora de puestos')
+
+    def test_tarjetas_explican_senales_y_edad_de_prueba(self):
+        def enriquecida(*args,**kwargs):
+            return [dict(p,fecha_nacimiento_simulada=True,top10_nacionales=2) for p in buscar(*args,**kwargs)]
+        with patch.object(datos,'buscar',side_effect=enriquecida):at=self.app.run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('top 10 nacionales' in c.value for c in at.caption))
+        self.assertTrue(any('Edad de prueba' in c.value for c in at.caption))
+
     def test_navegacion_superior_conserva_paginas_y_ajustes_sin_barra_lateral(self):
         with patch.object(st,'navigation',wraps=st.navigation) as navegacion:
             at=self.app.run()
@@ -78,7 +105,7 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual([x.label for x in at.tabs],['Resultados deportivos','Evolución física','Trayectoria y equipos','Informes técnicos'])
         self.assertEqual(at.metric[0].value,'2')
         self.assertEqual(len(at.dataframe),6)
-        self.assertEqual(len(at.get('arrow_vega_lite_chart')),2)
+        self.assertEqual(len(at.get('arrow_vega_lite_chart')),3)
 
     def test_consulta_no_muestra_editar_ficha_ni_comprueba_cierres(self):
         with patch.object(acceso, 'puede_editar', return_value=False), \
@@ -127,7 +154,7 @@ class TestInterfaz(unittest.TestCase):
         at=self.app.run()
         at.selectbox(key='indicador').set_value('Peso (kg)').run()
         self.assertEqual(len(at.exception),0)
-        self.assertEqual(len(at.get('arrow_vega_lite_chart')),2)
+        self.assertEqual(len(at.get('arrow_vega_lite_chart')),3)
 
     def test_marcas_de_clase_sobre_mediciones_conservando_trayectoria(self):
         import json
@@ -140,7 +167,7 @@ class TestInterfaz(unittest.TestCase):
             at=self.app.run()
         self.assertEqual(len(at.exception),0)
         self.assertIn('Trayectoria y equipos',[t.label for t in at.tabs])
-        spec=json.loads(at.get('arrow_vega_lite_chart')[0].proto.spec)
+        spec=next(json.loads(c.proto.spec) for c in at.get('arrow_vega_lite_chart') if 'layer' in json.loads(c.proto.spec))
         self.assertEqual(spec['layer'][0]['mark']['type'],'line')
         self.assertEqual(spec['layer'][1]['mark']['type'],'rule')
         self.assertTrue(any('inicio registrado' in c.value for c in at.caption))
