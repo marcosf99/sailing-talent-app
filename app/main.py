@@ -22,8 +22,10 @@ from app import programas
 from app import datos, candidatos, gestion_deportistas, antropometria, unidades_competitivas, informes, importaciones, revision_participantes
 from services import edad_clases
 from services.indice_resultados import VERSION_INDICE
-from app import consulta_informes, transiciones, evolucion as graficos_evolucion
+from app import consulta_informes, evolucion as graficos_evolucion
 from app import exploracion_regatistas
+from app import bandeja_prioridades,seguimiento_deportivo
+from app import trayectoria_visual
 
 
 st.set_page_config(page_title="Sailing Talent", page_icon="⛵", layout="wide")
@@ -159,8 +161,9 @@ def configuracion():
                       "cand_usar_edad", "cand_edad_min", "cand_edad_max", "cand_usar_altura", "cand_altura"):
             st.session_state.pop(clave, None)
         for clave in list(st.session_state):
-            if clave.startswith(("olimpica_", "programas_", "gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
+            if clave.startswith(("trayectoria_visual_", "plan_", "olimpica_", "programas_", "gestion_", "antropo_", "unidades_", "informes_", "importacion_", "revision_", "consulta_informe_", "comparar_informe_", "trans_", "calidad_", "pendientes_", "consulta_filtro_")):
                 st.session_state.pop(clave, None)
+        st.session_state.pop('consulta_ficha_directa',None)
         st.session_state["proveedor_anterior"] = proveedor
 
     if st.session_state.get("fecha_anterior") != fecha:
@@ -272,26 +275,35 @@ def pagina_consulta():
         adicionales.append(f"Nacimiento: {filtros.get('anio_min') or '…'}–{filtros.get('anio_max') or '…'}")
     if adicionales:st.caption('Filtros adicionales aplicados: '+' · '.join(adicionales))
 
-    if objetivo=='Explorar trayectorias' and not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel','sexo')) and filtros.get('nacimiento','Todos')=='Todos':
+    directa=st.session_state.get('consulta_ficha_directa')
+    directa=directa if directa and directa[0]==proveedor else None
+    if not directa and objetivo=='Explorar trayectorias' and not seleccion and not any(criterios) and not any(filtros.get(k) for k in ('anio_min','nivel','sexo')) and filtros.get('nacimiento','Todos')=='Todos':
         st.info('Selecciona una clase para explorar trayectorias, o busca por nombre, club o año de nacimiento. Para preparar una convocatoria, abre Transición olímpica y comparación.')
         return
 
     try:
         with st.spinner("Buscando regatistas…"):
-            filas = lectura((proveedor,"explorar",VERSION_INDICE,criterios,fecha,tuple(sorted(filtros.items()))),
-                datos.buscar,conexion,*criterios,fecha,**filtros)
+            if directa:
+                persona=lectura((proveedor,'persona_directa',directa[1]),datos.cargar_persona_directa,conexion,directa[1])
+                filas=[persona] if persona else []
+                st.caption('Ficha abierta desde la bandeja. Los filtros de búsqueda no restringen esta selección directa.')
+                if st.button('Volver a la exploración',key='consulta_salir_directa'):
+                    st.session_state.pop('consulta_ficha_directa',None);st.rerun()
+            else:
+                filas = lectura((proveedor,"explorar",VERSION_INDICE,criterios,fecha,tuple(sorted(filtros.items()))),
+                    datos.buscar,conexion,*criterios,fecha,**filtros)
         if not filas:
             st.info('No se han encontrado regatistas con este objetivo y estos filtros. Amplía el periodo, revisa las clases o utiliza Explorar trayectorias.')
             return
         if len(filas) > 12:
             st.info("Se muestran los primeros 12 perfiles del orden deportivo elegido. Selecciona una clase, club o cohorte para acotar la exploración.")
             filas = filas[:12]
-        if desde and not any(p.get('participaciones') for p in filas):
+        if not directa and desde and not any(p.get('participaciones') for p in filas):
             st.info('Estas fichas no tienen resultados en el periodo elegido. El filtro de clase conserva su trayectoria histórica.')
             st.caption('No hay evidencias en este periodo para establecer un orden deportivo entre estas fichas. Se usa únicamente un desempate técnico estable.')
             st.button('Explorar todo el historial',on_click=lambda: st.session_state.update(consulta_periodo='Todo el historial'))
         st.caption(f"{len(filas)} perfiles en esta selección")
-        filas=exploracion_regatistas.mostrar_lista(filas,fecha,orden=orden,desde=desde,clases=seleccion)
+        if not directa:filas=exploracion_regatistas.mostrar_lista(filas,fecha,orden=orden,desde=desde,clases=seleccion)
         personas = {f["dni"]: f for f in filas}
         if st.session_state.get("regatista") not in personas:
             st.session_state.pop("regatista", None)
@@ -329,6 +341,7 @@ def pagina_consulta():
         if b_accion.button('Añadir informe técnico',key='consulta_ir_informe'):
             st.session_state['informes_ficha_solicitada']=(proveedor,dni)
             st.switch_page(PAGINA_INFORMES)
+    seguimiento_deportivo.mostrar(proveedor,conexion,lectura,dni)
     a, b, c = st.columns(3)
     a.metric("Participaciones", p["participaciones"])
     b.metric("Mejor puesto general", valor(p["mejor_puesto"], "º"))
@@ -337,7 +350,13 @@ def pagina_consulta():
         st.caption(f'Última medición: {p["fecha_medicion"].strftime("%d/%m/%Y")}')
     st.caption(f'Información consultada hasta el {fecha.strftime("%d/%m/%Y")}.')
 
-    resultados, fisico, equipos, informes_tecnicos = st.tabs(["Resultados deportivos", "Evolución física", "Trayectoria y equipos", "Informes técnicos"])
+    resumen, resultados, fisico, informes_tecnicos = st.tabs(["Resumen de trayectoria", "Resultados deportivos", "Evolución física", "Informes técnicos"])
+    with resumen:
+        trayectoria_visual.mostrar(contenido,fecha,simulada=bool(personas[dni].get('fecha_nacimiento_simulada')))
+        with st.expander('Detalle de equipos y unidades registradas'):
+            historial=datos.agrupar_equipos(contenido['trayectoria'],fecha)
+            if historial:st.dataframe(pd.DataFrame(historial),hide_index=True,width='stretch')
+            else:st.info('El regatista no tiene unidades competitivas registradas.')
     with resultados:
         exploracion_regatistas.mostrar_evolucion_puestos(contenido,fecha,desde=desde,clases=seleccion)
         exploracion_regatistas.mostrar_desglose(contenido,fecha,desde=desde,clases=seleccion)
@@ -356,15 +375,6 @@ def pagina_consulta():
             st.info("No hay resultados deportivos hasta la fecha de consulta.")
     with fisico:
         evolucion(contenido["mediciones"], contenido['trayectoria'], p, fecha)
-    with equipos:
-        exploracion_regatistas.mostrar_experiencia(contenido,fecha,simulada=bool(personas[dni].get('fecha_nacimiento_simulada')))
-        st.subheader("Trayectoria por clases y equipos")
-        historial = datos.agrupar_equipos(contenido["trayectoria"], fecha)
-        if historial:
-            st.dataframe(pd.DataFrame(historial), hide_index=True, width="stretch")
-        else:
-            st.info("El regatista no tiene unidades competitivas registradas.")
-        transiciones.linea_temporal(transiciones.persona_de_ficha(contenido, fecha), fecha)
     with informes_tecnicos:
         consulta_informes.mostrar_historial(contenido.get('informes', []),
             f'consulta_informe_{proveedor}_{dni}_{fecha.isoformat()}')
@@ -440,6 +450,12 @@ def pagina_revision():
         st.error("No se pudo abrir la revisión de participantes. Comprueba la conexión y actualiza los datos.")
 
 
+def pagina_prioridades():
+    try:bandeja_prioridades.mostrar(PROVEEDOR,FECHA,motor(PROVEEDOR),lectura,PAGINA_CONSULTA)
+    except (SQLAlchemyError,ValueError,OSError):
+        st.error('No se pudo cargar la bandeja. Revisa la conexión y la migración 009 de seguimiento.')
+
+
 def pagina_programas():
     acceso.exigir_edicion()
     try:
@@ -463,9 +479,11 @@ PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="
 PAGINA_REVISION=st.Page(pagina_revision,title="Revisión de participantes",url_path="revision-participantes")
 PAGINA_ANTROPOMETRIA=st.Page(pagina_antropometria,title="Registros antropométricos",url_path="registros-antropometricos")
 PAGINA_INFORMES=st.Page(pagina_informes,title="Informes técnicos",url_path="informes-tecnicos")
+PAGINA_CONSULTA=st.Page(pagina_consulta,title="Consulta de regatistas",default=True)
 PAGINAS = {
     "": [
-    st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
+    PAGINA_CONSULTA,
+    st.Page(pagina_prioridades,title="Prioridades y seguimiento",url_path="prioridades"),
     st.Page(pagina_candidatos, title="Transición olímpica y comparación", url_path="candidatos"),
     ],
     "Gestión deportiva": [

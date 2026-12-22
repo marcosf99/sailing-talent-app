@@ -10,6 +10,7 @@ from streamlit.testing.v1 import AppTest
 from app import datos
 from app import acceso
 from services import edad_clases
+from services import planes_seguimiento,informes
 
 CLUBES=[dict(id_club=1,nombre='Portosín',federacion='Galicia'),dict(id_club=2,nombre='Vigo',federacion='Galicia')]
 PERSONAS=[dict(dni='STDEMO0001',nombre='Alba',apellidos='Lago Varela',club='Portosín'),dict(dni='STDEMO0004',nombre='Iago',apellidos='Rey Blanco',club='Vigo')]
@@ -36,6 +37,8 @@ def ficha(motor,dni,fecha):
 
 class TestInterfaz(unittest.TestCase):
     def setUp(self):
+        for p in (patch.object(planes_seguimiento,'historial',return_value=[]),patch.object(informes,'listar_tecnicos',return_value=[])):
+            p.start();self.addCleanup(p.stop)
         simuladas=patch.object(datos,'contar_nacimientos_simulados',return_value=0)
         simuladas.start();self.addCleanup(simuladas.stop)
         self.patches=[patch.object(acceso,'iniciar_sesion',return_value={'usuario':'pruebas','rol':'editor'}),patch.object(acceso,'puede_editar',return_value=True),patch.dict(os.environ,{'DB_PROVIDER':'supabase'}),patch.object(datos,'crear_motor_lectura',side_effect=lambda p:p),patch.object(datos,'cargar_clubes',return_value=CLUBES),patch.object(datos,'cargar_clases',return_value=[dict(nombre='Optimist')]),patch.object(datos,'buscar',side_effect=buscar),patch.object(datos,'cargar_ficha',side_effect=ficha)]
@@ -53,6 +56,16 @@ class TestInterfaz(unittest.TestCase):
             at=self.app.run()
         self.assertEqual(len(at.exception),0)
         self.assertTrue(any('1538' in w.value and 'simulada' in w.value for w in at.warning))
+
+    def test_ficha_directa_desde_bandeja_no_depende_de_los_doce_resultados(self):
+        at=self.app.run()
+        at.session_state['consulta_ficha_directa']=('supabase','STDEMO0004')
+        with patch.object(datos,'cargar_persona_directa',return_value=dict(PERSONAS[1],fecha_nacimiento_simulada=False)) as directa:
+            at.run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(at.selectbox(key='regatista').value,'STDEMO0004')
+            self.assertTrue(any('no restringen' in c.value for c in at.caption))
+            directa.assert_called_once()
 
     def test_objetivo_deportivo_permite_explorar_sin_elegir_clase(self):
         self.app.session_state['consulta_clases']=[]
@@ -88,9 +101,9 @@ class TestInterfaz(unittest.TestCase):
         grupos=navegacion.call_args.args[0]
         self.assertEqual(navegacion.call_args.kwargs['position'],'top')
         self.assertEqual(list(grupos),['','Gestión deportiva','Clasificaciones'])
-        self.assertEqual([p.title for p in grupos['']],['Consulta de regatistas','Transición olímpica y comparación'])
+        self.assertEqual([p.title for p in grupos['']],['Consulta de regatistas','Prioridades y seguimiento','Transición olímpica y comparación'])
         self.assertEqual([p.url_path for p in grupos['Clasificaciones']],['importar-clasificaciones','revision-participantes'])
-        self.assertEqual(sum(len(p) for p in grupos.values()),9)
+        self.assertEqual(sum(len(p) for p in grupos.values()),10)
         self.assertIn('programas-tecnificacion', [p.url_path for p in grupos['Gestión deportiva']])
         self.assertNotIn('Calidad de fichas', [p.title for grupo in grupos.values() for p in grupo])
         self.assertEqual(len(at.sidebar.selectbox),0)
@@ -102,10 +115,10 @@ class TestInterfaz(unittest.TestCase):
         at=self.app.run()
         self.assertEqual(len(at.exception),0)
         self.assertEqual(at.title[0].value,'Sailing Talent')
-        self.assertEqual([x.label for x in at.tabs],['Resultados deportivos','Evolución física','Trayectoria y equipos','Informes técnicos'])
+        self.assertEqual([x.label for x in at.tabs],['Resumen de trayectoria','Resultados deportivos','Evolución física','Informes técnicos'])
         self.assertEqual(at.metric[0].value,'2')
-        self.assertEqual(len(at.dataframe),7)
-        self.assertTrue(any('Primer resultado' in list(d.value.columns) for d in at.dataframe))
+        self.assertEqual(len(at.dataframe),6)
+        self.assertTrue(any('Primera regata:' in m.value for m in at.markdown))
         self.assertEqual(len(at.get('arrow_vega_lite_chart')),3)
 
     def test_consulta_no_muestra_editar_ficha_ni_comprueba_cierres(self):
@@ -167,7 +180,8 @@ class TestInterfaz(unittest.TestCase):
         with patch.object(datos,'cargar_ficha',side_effect=con_cambio):
             at=self.app.run()
         self.assertEqual(len(at.exception),0)
-        self.assertIn('Trayectoria y equipos',[t.label for t in at.tabs])
+        self.assertIn('Resumen de trayectoria',[t.label for t in at.tabs])
+        self.assertTrue(any(e.label=='Detalle de equipos y unidades registradas' for e in at.expander))
         spec=next(json.loads(c.proto.spec) for c in at.get('arrow_vega_lite_chart') if 'layer' in json.loads(c.proto.spec))
         self.assertEqual(spec['layer'][0]['mark']['type'],'line')
         self.assertEqual(spec['layer'][1]['mark']['type'],'rule')

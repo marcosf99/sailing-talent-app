@@ -14,6 +14,7 @@ from services.deportistas import ValidacionError, ConflictoError
 
 
 RELACIONES = {
+    'seguimiento_deportista':'dni_deportista',
     'registro_antropometrico':'dni_deportista',
     'informe':'dni_deportista',
     'forma_parte':'dni_deportista',
@@ -230,6 +231,20 @@ def unir(engine,origen,destino,version,motivo,*,confirmar=False):
                 (SELECT id_participante_importado FROM public.participante_importado
                     WHERE dni_deportista_confirmado=:destino)'''),parametros)
             c.execute(text('UPDATE public.fusion_deportista SET dni_deportista=:destino WHERE dni_deportista=:origen'),parametros)
+            # Conservar todos los planes y su autoría. Si ambas fichas tienen
+            # seguimiento, la decisión vigente de la ficha conservada prevalece.
+            planes=snapshot['relaciones']['seguimiento_deportista']
+            origen_planes=sorted((r for r in planes if r['dni_deportista']==origen),key=lambda r:r['version'])
+            destino_planes=sorted((r for r in planes if r['dni_deportista']==destino),key=lambda r:r['version'])
+            siguiente=max((r['version'] for r in destino_planes),default=0)
+            for r in origen_planes+([destino_planes[-1]] if origen_planes and destino_planes else []):
+                siguiente+=1
+                c.execute(text('''INSERT INTO public.seguimiento_deportista
+                    (dni_deportista,version,responsable,estado,prioridad,motivo,proxima_accion,fecha_revision,actualizado_por,actualizado_en)
+                    SELECT :destino,:version,responsable,estado,prioridad,motivo,proxima_accion,fecha_revision,actualizado_por,actualizado_en
+                    FROM public.seguimiento_deportista WHERE dni_deportista=:fuente AND version=:anterior'''),
+                    dict(destino=destino,version=siguiente,fuente=r['dni_deportista'],anterior=r['version']))
+            if origen_planes:c.execute(text('DELETE FROM public.seguimiento_deportista WHERE dni_deportista=:origen'),parametros)
             if c.execute(text('DELETE FROM public.deportista WHERE dni=:origen'),parametros).rowcount!=1:
                 raise ConflictoError('La ficha de origen cambió. No se guardó la unión.')
             return dict(dni=destino,trasladados=plan['cantidades'])

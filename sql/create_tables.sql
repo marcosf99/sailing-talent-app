@@ -230,6 +230,12 @@ CREATE TABLE competicion (
     localidad VARCHAR(100),
     nivel VARCHAR(30),
     id_clase INTEGER NOT NULL,
+    participantes_flota INTEGER,
+    fuente_flota VARCHAR(1000),
+    CONSTRAINT chk_contexto_flota CHECK (
+        (participantes_flota IS NULL AND fuente_flota IS NULL)
+        OR (participantes_flota IS NOT NULL AND participantes_flota>=1
+            AND fuente_flota IS NOT NULL AND BTRIM(fuente_flota)<>'')),
 
     CONSTRAINT pk_competicion
         PRIMARY KEY (id_competicion),
@@ -775,5 +781,26 @@ DROP TRIGGER IF EXISTS trg_desmarcar_nacimiento_simulado ON public.deportista;
 CREATE TRIGGER trg_desmarcar_nacimiento_simulado
     BEFORE UPDATE OF fecha_nacimiento ON public.deportista
     FOR EACH ROW EXECUTE FUNCTION public.desmarcar_nacimiento_simulado();
+
+
+CREATE TABLE seguimiento_deportista (
+    dni_deportista VARCHAR(20) NOT NULL REFERENCES deportista(dni) ON UPDATE CASCADE ON DELETE RESTRICT,
+    version INTEGER NOT NULL CHECK (version > 0),
+    responsable VARCHAR(20) REFERENCES tecnico(dni) ON UPDATE CASCADE ON DELETE RESTRICT,
+    estado VARCHAR(30) NOT NULL CHECK (estado IN ('En observación','Contactar','Evaluación técnica','En pausa','Cerrado')),
+    prioridad VARCHAR(10) NOT NULL CHECK (prioridad IN ('Alta','Normal','Baja')),
+    motivo VARCHAR(2000) NOT NULL CHECK (BTRIM(motivo) <> ''),
+    proxima_accion VARCHAR(1000),
+    fecha_revision DATE,
+    actualizado_por VARCHAR(100) NOT NULL CHECK (BTRIM(actualizado_por) <> ''),
+    actualizado_en TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (dni_deportista,version),
+    CONSTRAINT chk_seguimiento_accion CHECK (
+        (estado='Cerrado' AND proxima_accion IS NULL AND fecha_revision IS NULL)
+        OR (estado<>'Cerrado' AND proxima_accion IS NOT NULL AND BTRIM(proxima_accion)<>'' AND fecha_revision IS NOT NULL))
+);
+CREATE INDEX idx_seguimiento_responsable ON seguimiento_deportista(responsable);
+ALTER TABLE seguimiento_deportista ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON seguimiento_deportista FROM PUBLIC;
 
 COMMIT;

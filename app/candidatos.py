@@ -149,6 +149,8 @@ def mostrar_comparador(proveedor, fecha, motor, lectura):
     st.subheader("Comparación de perfiles")
     st.dataframe(tabla_comparacion(comparados), hide_index=True, width="stretch")
     st.caption("Las mediciones pueden corresponder a fechas diferentes. El número de participaciones y el mejor puesto no son equivalentes a una valoración del nivel deportivo.")
+    from app import comparacion_deportiva
+    comparacion_deportiva.mostrar(proveedor,fecha,motor,lectura,comparados)
     mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados)
     consulta_informes.mostrar_comparacion(proveedor, fecha, motor, lectura, comparados)
 
