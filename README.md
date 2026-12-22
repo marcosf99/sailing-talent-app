@@ -969,6 +969,10 @@ por clase, puesto, nivel y edad al competir, con experiencia registrada y regata
 compartidas. La posición relativa por tamaño de flota se ofrece solo en
 nacionales/autonómicos con total y fuente confirmados (migración 010).
 En internacionales se conserva el puesto publicado sin utilizar tamaño de flota.
+La comparación libre y la lista corta comparten tarjetas A/B/C, colores por
+perfil y diferencias neutrales frente a una referencia elegida. Fechas distintas,
+datos pendientes y mediciones simuladas se identifican junto a los valores;
+las tablas completas quedan en desplegables.
 
 No se usan los puntos publicados por regatas distintas como
 una escala común. El índice es una propuesta de ordenación descriptiva, no un

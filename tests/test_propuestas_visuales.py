@@ -77,7 +77,7 @@ class PropuestasVisuales(unittest.TestCase):
             at.button(key='olimpica_comparar_lista').click().run()
             self.assertEqual(len(at.exception),0)
             leer.assert_called_once_with('motor',['D1','D2'],FECHA)
-            self.assertEqual([t.label for t in at.tabs],['Resultados','Antropometría','Informes'])
+            self.assertEqual([t.label for t in at.tabs],['Vista general','Resultados','Antropometría','Informes'])
             deportivo.assert_called_once()
 
 

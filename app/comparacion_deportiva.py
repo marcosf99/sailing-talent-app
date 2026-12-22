@@ -8,9 +8,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from services import comparacion_deportiva as servicio
 from services.deportistas import ValidacionError,ConflictoError
 from app import acceso
+from services import perfiles_visuales as visual
 
 
-def mostrar(proveedor,fecha,motor,lectura,personas):
+def mostrar(proveedor,fecha,motor,lectura,personas,*,referencia=None):
     st.subheader('Comparación deportiva')
     documentos=tuple(p['dni'] for p in personas)
     clave='comparar_deportivo_'+proveedor+'_'+'_'.join(documentos)
@@ -49,9 +50,27 @@ def mostrar(proveedor,fecha,motor,lectura,personas):
     representados={r['dni'] for r in seleccion}
     faltan=[p['nombre']+' '+p['apellidos'] for p in personas if p['dni'] not in representados]
     if faltan:st.info('Sin resultados en esta selección: '+'; '.join(faltan)+'. Se mantienen en el resumen sin puntuación.')
-    tabla_resumen=pd.DataFrame(servicio.resumen(seleccion,personas))
+    resumen_filas=servicio.resumen(seleccion,personas)
+    tabla_resumen=pd.DataFrame(resumen_filas)
     if nivel=='Internacional':tabla_resumen=tabla_resumen.drop(columns=['Mediana relativa (0–100)','Regatas con flota confirmada'])
-    st.dataframe(tabla_resumen,hide_index=True,width='stretch')
+    referencia=referencia or personas[0]['dni']
+    ref=next((r for p,r in zip(personas,resumen_filas) if p['dni']==referencia),None)
+    for i,(columna,persona,resumen_persona) in enumerate(zip(st.columns(len(personas)),personas,resumen_filas)):
+        with columna.container(border=True):
+            st.markdown(f':{("blue","orange","green")[i]}[**Perfil {chr(65+i)}**]')
+            st.markdown('**'+resumen_persona['Regatista']+'**')
+            mejor=visual.numero(resumen_persona['Mejor puesto'])
+            mediana=visual.numero(resumen_persona['Mediana de puesto'])
+            mediana_ref=visual.numero(ref['Mediana de puesto']) if ref else None
+            delta=mediana-mediana_ref if mediana is not None and mediana_ref is not None else None
+            st.metric('Mejor puesto',f'{mejor:g}.º' if mejor is not None else 'Sin resultados')
+            st.metric('Mediana de puesto',f'{mediana:g}' if mediana is not None else 'Sin resultados',delta=visual.delta_texto(delta,'puestos') if persona['dni']!=referencia else None,delta_color='off')
+            st.caption(str(resumen_persona['Regatas de la selección'])+' regatas en esta selección')
+            if nivel!='Internacional':
+                valor=visual.numero(resumen_persona.get('Mediana relativa (0–100)'))
+                st.caption('Mediana relativa: '+(f'{valor:.1f}' if valor is not None else 'pendiente de flota'))
+    st.caption('En los puestos, menor es mejor. La diferencia de mediana usa la referencia elegida y solo los resultados de esta selección.')
+    with st.expander('Ver resumen numérico deportivo'):st.dataframe(tabla_resumen,hide_index=True,width='stretch')
     st.caption('La participación indica cuánta evidencia hay; no suma una ventaja deportiva. La experiencia es tiempo desde la primera regata conocida de la clase hasta cada resultado, no los años reales de práctica. No se modifica el índice existente.')
     if len(representados)<2:st.info('Solo hay evidencia de un perfil, o de ninguno, en esta combinación; no permite una comparación entre los seleccionados.')
     if not seleccion:return
@@ -76,7 +95,7 @@ def mostrar(proveedor,fecha,motor,lectura,personas):
         grafico=alt.Chart(marco).mark_point(filled=True,size=95).encode(
             x=alt.X('Fecha:T',axis=alt.Axis(format='%m/%Y'),title='Fecha de la regata'),
             y=alt.Y('Resultado:Q',title='Posición relativa (0 mejor, 100 último)' if relativa else 'Puesto general',scale=alt.Scale(reverse=True,zero=False)),
-            color='Regatista:N',shape='Regatista:N',tooltip=pistas).properties(height=280).interactive()
+            color=alt.Color('Regatista:N',scale=alt.Scale(domain=[visual.etiqueta(p) for p in personas],range=list(visual.PALETA[:len(personas)]))),shape='Regatista:N',tooltip=pistas).properties(height=280).interactive()
         st.altair_chart(grafico,use_container_width=True)
     comunes=servicio.compartidas(seleccion,personas)
     with st.expander('Regatas compartidas entre los perfiles'):

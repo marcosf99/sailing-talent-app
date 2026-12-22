@@ -53,7 +53,9 @@ Aplicar un objetivo o criterios deportivos distintos reinicia la lista; dejar
 fuera de la consulta un perfil que ya no existe también lo retira.
 
 La comparación se abre explícitamente con al menos dos seleccionados y presenta
-tres apartados: Resultados, Antropometría e Informes. No dispara las lecturas de
+cuatro apartados: Vista general, Resultados, Antropometría e Informes. La vista
+general presenta diferencias respecto a un regatista de referencia, compartida
+con la comparación libre. No dispara las lecturas de
 comparación con cada clic de selección. Sus criterios deportivos, referencias
 físicas y reglas de procedencia simulada se mantienen sin cambios.
 

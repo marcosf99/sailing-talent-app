@@ -7,6 +7,7 @@ from services.antropometria import ValidacionError
 
 from app import datos, consulta_informes, evolucion
 from services.transiciones import edad_meses
+from services.perfiles_visuales import PALETA
 
 
 INDICADORES = {
@@ -45,7 +46,7 @@ def formatear(valor):
 
 def tabla_comparacion(personas):
     campos = {
-        "club": "Club", "federacion": "Federación", "sexo": "Sexo", "edad": "Edad (años)",
+        "club": "Club", "federacion": "Federación", "sexo": "Sexo", "edad": "Edad (años)","fecha_nacimiento_simulada":"Nacimiento simulado",
         "clases_activas": "Clases activas", "fecha_medicion": "Fecha de medición",
         **INDICADORES,"medicion_simulada":"Medición simulada", "participaciones": "Participaciones", "mejor_puesto": "Mejor puesto general",
     }
@@ -68,21 +69,22 @@ def mostrar_comparador(proveedor, fecha, motor, lectura):
     st.write("Explora perfiles por clase, edad y medidas físicas y compara hasta tres regatistas.")
     st.caption("Los filtros son criterios del usuario. No calculan una puntuación de talento ni recomiendan una transición de clase.")
     clases = lectura((proveedor, "clases"), datos.cargar_clases, motor)
-    with st.form("filtros_candidatos"):
-        izquierda, derecha = st.columns(2)
-        with izquierda:
-            clase = st.selectbox("Clase actual", [None] + [c["nombre"] for c in clases],
-                                 format_func=lambda c: c or "Todas", key="cand_clase")
-        with derecha:
-            sexo = st.selectbox("Sexo", [None, "Femenino", "Masculino"],
-                                format_func=lambda s: s or "Todos", key="cand_sexo")
-        usar_edad = st.checkbox("Aplicar filtro de edad", key="cand_usar_edad")
-        a, b = st.columns(2)
-        edad_min = a.number_input("Edad mínima (años)", min_value=0, max_value=120, value=10, step=1, key="cand_edad_min")
-        edad_max = b.number_input("Edad máxima (años)", min_value=0, max_value=120, value=30, step=1, key="cand_edad_max")
-        usar_altura = st.checkbox("Aplicar altura mínima", key="cand_usar_altura")
-        altura = st.number_input("Altura mínima (cm)", min_value=0.0, max_value=300.0, value=150.0, step=0.5, key="cand_altura")
-        aplicar = st.form_submit_button("Aplicar filtros", type="primary")
+    with st.expander("Buscar y filtrar regatistas",expanded=not bool(st.session_state.get("comparar_seleccion"))):
+        with st.form("filtros_candidatos"):
+            izquierda, derecha = st.columns(2)
+            with izquierda:
+                clase = st.selectbox("Clase actual", [None] + [c["nombre"] for c in clases],
+                                     format_func=lambda c: c or "Todas", key="cand_clase")
+            with derecha:
+                sexo = st.selectbox("Sexo", [None, "Femenino", "Masculino"],
+                                    format_func=lambda s: s or "Todos", key="cand_sexo")
+            usar_edad = st.checkbox("Aplicar filtro de edad", key="cand_usar_edad")
+            a, b = st.columns(2)
+            edad_min = a.number_input("Edad mínima (años)", min_value=0, max_value=120, value=10, step=1, key="cand_edad_min")
+            edad_max = b.number_input("Edad máxima (años)", min_value=0, max_value=120, value=30, step=1, key="cand_edad_max")
+            usar_altura = st.checkbox("Aplicar altura mínima", key="cand_usar_altura")
+            altura = st.number_input("Altura mínima (cm)", min_value=0.0, max_value=300.0, value=150.0, step=0.5, key="cand_altura")
+            aplicar = st.form_submit_button("Aplicar filtros", type="primary")
     if aplicar:
         if usar_edad and edad_min > edad_max:
             st.error("La edad mínima no puede superar la edad máxima.")
@@ -118,7 +120,8 @@ def mostrar_comparador(proveedor, fecha, motor, lectura):
     if not filas:
         st.info("No hay candidatos con estos filtros. Amplía el rango de edad o reduce la altura mínima.")
         return
-    st.subheader(f"Candidatos encontrados: {len(filas)}")
+    st.subheader('1. Selecciona hasta tres regatistas')
+    st.caption(f'{len(filas)} candidatos con los filtros actuales. Escribe un nombre en el selector para localizarlo.')
     columnas = {
         "regatista": "Regatista", "club": "Club", "sexo": "Sexo", "edad": "Edad (años)",
         "clases_activas": "Clases activas", "fecha_medicion": "Fecha de medición", **INDICADORES,
@@ -129,13 +132,14 @@ def mostrar_comparador(proveedor, fecha, motor, lectura):
         marco[col] = pd.to_numeric(marco[col], errors="coerce").astype("Int64")
     for col in INDICADORES.values():
         marco[col] = pd.to_numeric(marco[col], errors="coerce")
-    st.dataframe(marco, hide_index=True, width="stretch")
-    st.caption("Los datos no registrados no se sustituyen por cero. Al filtrar por altura, se excluyen perfiles sin una altura conocida.")
     seleccion = st.multiselect(
         "Regatistas para comparar (máximo 3)", list(personas), max_selections=3,
         format_func=lambda d: f'{nombre(personas[d])} · {personas[d]["club"] or "Sin club"} · {d}',
         key="comparar_seleccion",
     )
+    with st.expander('Ver catálogo filtrado'):
+        st.dataframe(marco,hide_index=True,width='stretch')
+        st.caption('Los datos ausentes se mantienen vacíos. El filtro de altura excluye perfiles sin altura conocida.')
     if not seleccion:
         st.info("Selecciona hasta tres regatistas para comparar sus perfiles.")
         return
@@ -143,13 +147,8 @@ def mostrar_comparador(proveedor, fecha, motor, lectura):
     if not comparados:
         st.info("Los perfiles seleccionados ya no están disponibles. Pulsa Actualizar datos.")
         return
-    st.subheader("Comparación de perfiles")
-    st.dataframe(tabla_comparacion(comparados), hide_index=True, width="stretch")
-    st.caption("Las mediciones pueden corresponder a fechas diferentes. El número de participaciones y el mejor puesto no son equivalentes a una valoración del nivel deportivo.")
-    from app import comparacion_deportiva
-    comparacion_deportiva.mostrar(proveedor,fecha,motor,lectura,comparados)
-    mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados)
-    consulta_informes.mostrar_comparacion(proveedor, fecha, motor, lectura, comparados)
+    from app import comparacion_visual
+    comparacion_visual.mostrar(proveedor,fecha,motor,lectura,comparados)
 
 
 def mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados):
@@ -203,7 +202,7 @@ def mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados):
                      labelExpr="floor(datum.value / 12) + ' a ' + (datum.value % 12) + ' m'")) if por_edad else
            alt.X('Fecha:T', axis=alt.Axis(format='%d/%m/%Y', tickCount=6, labelOverlap=True))),
         y=alt.Y('Valor:Q', title=INDICADORES[indicador], scale=alt.Scale(zero=False)),
-        color=alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, scheme='tableau10')),
+        color=alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, range=list(PALETA[:len(etiquetas)]))),
         order=alt.Order('Fecha:T'),
         tooltip=['Regatista:N', alt.Tooltip('Fecha:T', format='%d/%m/%Y'),
                  alt.Tooltip('Edad al medir:N', title='Edad en la medición'),'Origen:N',

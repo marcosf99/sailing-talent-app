@@ -5,6 +5,7 @@ import streamlit as st
 from sqlalchemy.exc import SQLAlchemyError
 
 from services import informes as servicio
+from services.perfiles_visuales import PALETA
 
 
 ETIQUETAS = {'estrategia': 'Estrategia', 'tactica': 'Táctica', 'trimado': 'Trimado', 'tecnica': 'Técnica'}
@@ -58,17 +59,26 @@ def mostrar_comparacion(proveedor, fecha, motor, lectura, personas):
         return
     resumen, barras = [], []
     con_valoraciones = 0
-    for persona in personas:
+    columnas=st.columns(len(personas))
+    for i,(columna,persona) in enumerate(zip(columnas,personas)):
         dni = persona['dni']
         nombre = f'{persona["nombre"]} {persona["apellidos"]}'
         etiqueta = f'{nombre} · {dni}'
         historial = historiales.get(dni, [])
         informe = None
-        if historial:
-            clave = f'comparar_informe_{proveedor}_{dni}_{fecha.isoformat()}'
-            informe = _seleccionar(historial, 'Informe técnico de ' + nombre, clave)
-        else:
-            st.caption(f'{nombre}: sin informes hasta la fecha de consulta.')
+        with columna.container(border=True):
+            st.markdown(f':{("blue","orange","green")[i]}[**Perfil {chr(65+i)}**]')
+            st.markdown('**'+nombre+'**')
+            if historial:
+                clave = f'comparar_informe_{proveedor}_{dni}_{fecha.isoformat()}'
+                informe = _seleccionar(historial, 'Informe técnico de ' + nombre, clave)
+                st.caption(informe['fecha'].strftime('%d/%m/%Y')+' · '+tecnico(informe))
+                for campo,titulo in ETIQUETAS.items():
+                    st.write(titulo+': '+(str(informe[campo])+'/5' if informe[campo] is not None else 'Sin valorar'))
+                with st.expander('Leer observaciones de '+nombre):
+                    for campo,titulo in [('fortalezas','Fortalezas'),('debilidades','Debilidades'),('recomendaciones','Recomendaciones')]:
+                        st.markdown('**'+titulo+'**');st.text(informe.get(campo) or 'Sin registrar')
+            else:st.info('Sin informes hasta la fecha de consulta.')
         resumen.append({'Regatista': etiqueta, 'Fecha del informe': informe['fecha'] if informe else None,
                         'Técnico': tecnico(informe) if informe else 'Sin informe',
                         **{titulo: informe[campo] if informe else None for campo, titulo in ETIQUETAS.items()}})
@@ -81,7 +91,7 @@ def mostrar_comparacion(proveedor, fecha, motor, lectura, personas):
     marco = pd.DataFrame(resumen)
     for titulo in ETIQUETAS.values():
         marco[titulo] = pd.to_numeric(marco[titulo], errors='coerce').astype('Int64')
-    st.dataframe(marco, hide_index=True, width='stretch')
+    with st.expander('Ver tabla técnica completa'):st.dataframe(marco, hide_index=True, width='stretch')
     if con_valoraciones < 2:
         st.info('Para mostrar el gráfico se necesitan valoraciones registradas en al menos dos candidatos.')
         return
@@ -89,7 +99,7 @@ def mostrar_comparacion(proveedor, fecha, motor, lectura, personas):
         x=alt.X('Dimensión:N', sort=list(ETIQUETAS.values()), axis=alt.Axis(labelAngle=0)),
         xOffset=alt.XOffset('Regatista:N', sort=[r['Regatista'] for r in resumen]),
         y=alt.Y('Valoración:Q', scale=alt.Scale(domain=[0, 5]), axis=alt.Axis(values=[1, 2, 3, 4, 5]), title='Valoración (1–5)'),
-        color=alt.Color('Regatista:N', sort=[r['Regatista'] for r in resumen]),
+        color=alt.Color('Regatista:N', sort=[r['Regatista'] for r in resumen],scale=alt.Scale(domain=[r['Regatista'] for r in resumen],range=list(PALETA[:len(resumen)]))),
         tooltip=['Regatista:N', 'Dimensión:N', 'Valoración:Q', 'Fecha:N', 'Técnico:N'],
     ).properties(height=320)
     st.altair_chart(grafico, use_container_width=True)
