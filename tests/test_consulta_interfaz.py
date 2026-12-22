@@ -57,6 +57,17 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.exception),0)
         self.assertTrue(any('1538' in w.value and 'simulada' in w.value for w in at.warning))
 
+    def test_antropometria_simulada_identificada_en_ficha_y_evolucion(self):
+        def simulado(*args):
+            c=ficha(*args)
+            c['ficha']['medicion_simulada']=True
+            c['mediciones']=[dict(r,simulado=True) for r in c['mediciones']]
+            return c
+        with patch.object(datos,'cargar_ficha',side_effect=simulado):at=self.app.run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('Antropometría simulada' in w.value for w in at.warning))
+        self.assertTrue(any('simuladas' in w.value for w in at.warning))
+
     def test_ficha_directa_desde_bandeja_no_depende_de_los_doce_resultados(self):
         at=self.app.run()
         at.session_state['consulta_ficha_directa']=('supabase','STDEMO0004')

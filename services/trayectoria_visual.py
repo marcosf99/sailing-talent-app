@@ -54,7 +54,7 @@ def preparar(contenido,fecha,*,simulada=False,sub=None):
     for i,m in enumerate(contenido.get('mediciones',[])):
         if not m.get('fecha') or m['fecha']>fecha:continue
         detalle=' · '.join(f'{etiqueta}: {m[k]} {unidad}' for k,etiqueta,unidad in [('altura','Altura','cm'),('peso','Peso','kg'),('envergadura','Envergadura','cm'),('porcentaje_graso','Grasa corporal','%'),('talla_camiseta','Camiseta','')] if m.get(k) is not None)
-        agregar('medicion:'+str(m.get('id_registro',i)),m['fecha'],'Medición',None,'Registro antropométrico',detalle or 'Sin medidas registradas',m)
+        agregar('medicion:'+str(m.get('id_registro',i)),m['fecha'],'Medición',None,'Registro antropométrico'+(' · simulado' if m.get('simulado') else ''),detalle or 'Sin medidas registradas',m)
     for i,r in enumerate(contenido.get('informes',[])):
         if not r.get('fecha') or r['fecha']>fecha:continue
         tecnico=' '.join(r.get(k) or '' for k in ('nombre_tecnico','apellidos_tecnico')).strip()

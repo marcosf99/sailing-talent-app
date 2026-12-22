@@ -60,6 +60,7 @@ def mostrar(proveedor,fecha,motor,lectura,pagina_consulta=None):
                         st.write(str(r['altura'])+' cm · '+r['franja_altura'])
                         st.caption('Índice: '+f"{r['indice']:.1f}" if r['regatas'] else 'Sin resultados valorados')
                         if r.get('edad_simulada'):st.caption('Edad simulada: verificar antes de decidir.')
+                        if r.get('medicion_simulada'):st.caption('Altura simulada: perfil de prueba, pendiente de medición real.')
                     else:
                         st.write('Índice de resultados: '+f"{float(r['indice_resultados']):.1f}")
                         for senal in seguimiento.senales_observacion(r):st.caption(senal)

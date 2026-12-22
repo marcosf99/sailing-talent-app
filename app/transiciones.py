@@ -288,24 +288,25 @@ def con_referencia(grafico):
 def comparacion_fisica(historiales, etiquetas, clave):
     filas = [{**r, 'Regatista': etiqueta, 'Edad al medir': analisis.edad_texto(p.get('fecha_nacimiento'), r['fecha'])}
              for etiqueta, (p, _, h) in zip(etiquetas, historiales) for r in h['mediciones']]
+    if any(r.get('simulado') for r in filas):st.warning('Hay mediciones antropométricas simuladas en esta comparación.')
     disponibles = [c for c in analisis.MEDIDAS if any(r.get(c) is not None for r in filas)]
     if not disponibles:
         st.info('No hay mediciones dentro de la ventana elegida.')
         return
     campo = elegir('Evolución física alrededor del cambio', disponibles, clave+'_medida', format_func=analisis.MEDIDAS.get)
     puntos = [{'Regatista': r['Regatista'], 'Fecha': r['fecha'], 'Meses': r['meses'], 'Días': r['dias'],
-               'Valor': float(r[campo]), 'Registro': r.get('id_registro', 0), 'Edad al medir': r['Edad al medir']}
+               'Valor': float(r[campo]),'Origen':'Simulado' if r.get('simulado') else 'Registrado', 'Registro': r.get('id_registro', 0), 'Edad al medir': r['Edad al medir']}
               for r in filas if r.get(campo) is not None]
-    marco = pd.DataFrame(puntos).sort_values(['Regatista', 'Fecha', 'Registro']).drop_duplicates(['Regatista', 'Fecha'], keep='last')
+    marco = pd.DataFrame(puntos).sort_values(['Regatista', 'Fecha','Origen', 'Registro'],ascending=[True,True,False,True]).drop_duplicates(['Regatista', 'Fecha'], keep='last')
     grafico = alt.Chart(marco).mark_line(point=True).encode(
         x=alt.X('Meses:Q', title='Meses desde referencia (aprox.)', axis=alt.Axis(tickCount=7, labelOverlap=True)),
         y=alt.Y('Valor:Q', title=analisis.MEDIDAS[campo], scale=alt.Scale(zero=False)),
         color=alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, scheme='tableau10')),
         order='Días:Q', tooltip=['Regatista:N', alt.Tooltip('Fecha:T', format='%d/%m/%Y'),
-                                'Edad al medir:N', 'Días:Q', alt.Tooltip('Valor:Q', title=analisis.MEDIDAS[campo])])
+                                'Edad al medir:N','Origen:N', 'Días:Q', alt.Tooltip('Valor:Q', title=analisis.MEDIDAS[campo])])
     st.altair_chart(con_referencia(grafico).properties(height=300), use_container_width=True)
     st.caption('Cero marca la referencia de cada deportista. Meses aproximados = días / 30,4375. '
-               'Cada punto es una medición real; las líneas unen observaciones, sin rellenar ausencias. '
+               'Cada punto es un registro; el origen indica si es simulado. Las líneas unen observaciones, sin rellenar ausencias. '
                'Con una única medición se muestra un punto. Mismo día e indicador: último registro conocido.')
     ausentes = [e for e in etiquetas if e not in set(marco['Regatista'])]
     if ausentes:

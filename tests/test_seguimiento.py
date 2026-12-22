@@ -24,6 +24,17 @@ class Seguimiento(unittest.TestCase):
 
     def leer(self,**filtros):return s.listar_regatistas(self.engine,fecha=date(2026,11,1),**filtros)
 
+    def test_medicion_real_prevalece_y_simulada_no_completa_el_perfil(self):
+        from services import convocatorias
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO registro_antropometrico(fecha,altura,dni_deportista,simulado) VALUES ('2025-01-01',170,'D1',FALSE),('2026-10-01',195,'D1',TRUE),('2026-10-01',180,'D2',TRUE)")
+        filas={r['dni']:r for r in self.leer()}
+        self.assertEqual(float(filas['D1']['altura']),170)
+        self.assertFalse(filas['D1']['medicion_simulada'])
+        self.assertTrue(filas['D2']['medicion_simulada'])
+        rs=convocatorias.cargar_evidencias(self.engine,['420'],date(2026,1,1),date(2026,11,1))
+        self.assertEqual(float(next(r for r in rs if r['dni']=='D1')['altura']),170)
+
     def test_completar_perfiles_prioriza_top10_y_datos_antes_del_limite(self):
         with self.engine.begin() as c:
             c.exec_driver_sql("INSERT INTO tecnico(dni,nombre,apellidos) VALUES ('T1','Tecnico','Prueba')")

@@ -34,6 +34,14 @@ class PruebasFormulario(unittest.TestCase):
         self.assertTrue(all(n.value is None for n in at.number_input))
         self.m[2].assert_not_called()
 
+    def test_historial_simulado_se_identifica_sin_escribir(self):
+        self.m[1].return_value=[dict(HISTORIAL[0],simulado=True)]
+        at=self.at.run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('simuladas' in w.value for w in at.warning))
+        self.assertTrue(bool(at.dataframe[0].value.iloc[0]['Simulado']))
+        self.m[2].assert_not_called()
+
     def test_acceso_desde_ficha_conserva_persona_y_no_usa_busqueda_limitada(self):
         self.at.session_state['antropo_ficha_solicitada']=('supabase','FUERA500')
         with patch.object(datos,'cargar_persona_directa',return_value=dict(PERSONAS[0],dni='FUERA500')) as directa:

@@ -22,7 +22,7 @@ class PruebasAntropometria(unittest.TestCase):
             c.exec_driver_sql('''CREATE TABLE registro_antropometrico(
                 id_registro INTEGER PRIMARY KEY, fecha DATE NOT NULL,
                 altura NUMERIC(5,2), peso NUMERIC(5,2), envergadura NUMERIC(5,2),
-                porcentaje_graso NUMERIC(5,2), talla_camiseta VARCHAR(20), dni_deportista TEXT REFERENCES deportista(dni))''')
+                porcentaje_graso NUMERIC(5,2), talla_camiseta VARCHAR(20),simulado BOOLEAN NOT NULL DEFAULT FALSE, dni_deportista TEXT REFERENCES deportista(dni))''')
         self.campos = dict(dni_deportista='DEMO001', fecha=date(2026, 10, 15),
                            altura=148, peso=39, envergadura=151, porcentaje_graso=18)
         self.addCleanup(self.engine.dispose)

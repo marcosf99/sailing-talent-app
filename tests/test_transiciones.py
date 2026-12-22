@@ -183,6 +183,7 @@ class ConsultasTransiciones(unittest.TestCase):
                 "INSERT INTO public.informe VALUES (1,'D1','T1','2025-01-01',3,4,NULL,5,'Texto',NULL,NULL)",
             ]:
                 c.exec_driver_sql(sentencia)
+            c.exec_driver_sql('ALTER TABLE public.registro_antropometrico ADD COLUMN simulado BOOLEAN NOT NULL DEFAULT FALSE')
 
     def test_lecturas_constantes_equipo_doble_sin_producto_cartesiano(self):
         sentencias=[]

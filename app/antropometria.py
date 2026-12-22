@@ -59,12 +59,13 @@ def mostrar(proveedor, motor, lectura):
     historial = lectura((proveedor, "historial_completo", dni), cargar_historial, motor, dni)
     with st.expander(f"Historial registrado ({len(historial)} mediciones)", expanded=True):
         if historial:
+            if any(r.get('simulado') for r in historial):st.warning('Este historial incluye mediciones simuladas para pruebas; no son medidas reales.')
             columnas = {"fecha": "Fecha", "altura": "Altura (cm)", "peso": "Peso (kg)",
                         "envergadura": "Envergadura (cm)", "porcentaje_graso": "Grasa corporal (%)",
-                        "talla_camiseta": "Talla de camiseta"}
+                        "talla_camiseta": "Talla de camiseta","simulado":"Simulado"}
             marco = pd.DataFrame(historial).reindex(columns=list(columnas)).rename(columns=columnas)
             for col in list(columnas.values())[1:]:
-                if col != 'Talla de camiseta':
+                if col not in ('Talla de camiseta','Simulado'):
                     marco[col] = pd.to_numeric(marco[col], errors="coerce")
             st.dataframe(marco, hide_index=True, width="stretch")
         else:

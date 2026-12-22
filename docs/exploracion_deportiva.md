@@ -97,11 +97,13 @@ para ese deportista, sin buscarlo de nuevo entre los primeros 500 nombres.
 No se escriben datos hasta guardar el formulario correspondiente. Los permisos
 de consulta se mantienen sin acceso a esas acciones de edición.
 
-La medición utilizada es la última por fecha e identificador hasta la fecha de
-consulta. Si esa medición no tiene altura, no se toma silenciosamente una altura
+La medición utilizada prioriza registros no simulados y, dentro del mismo origen,
+la última por fecha e identificador hasta la fecha de consulta. Si esa medición no tiene altura, no se toma silenciosamente una altura
 de un registro anterior. Los informes futuros tampoco completan una ficha en una
 consulta histórica. Tener un informe o medición no garantiza su calidad o vigencia:
 el técnico debe revisar sus fechas y contenido.
+La [antropometría ficticia de prueba](antropometria_simulada.md) se identifica
+expresamente y mantiene pendiente la obtención de medidas reales.
 
 ## Propuestas de patrones y tripulantes
 

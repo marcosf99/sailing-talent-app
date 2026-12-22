@@ -135,10 +135,11 @@ def contexto(persona, evento):
                       if r['fecha'] <= evento['fecha'] and r.get(campo) is not None
                       and (persona.get('fecha_nacimiento') is None
                            or r['fecha'] >= persona['fecha_nacimiento'])]
-        r = max(candidatos, key=lambda r: (r['fecha'], r.get('id_registro', 0)), default=None)
+        r = max(candidatos, key=lambda r: (not r.get('simulado',False),r['fecha'], r.get('id_registro', 0)), default=None)
         salida.append({'Indicador': etiqueta, 'Valor': float(r[campo]) if r else None,
                        'Fecha de medición': r['fecha'] if r else None,
-                       'Antigüedad (días)': (evento['fecha']-r['fecha']).days if r else None})
+                       'Antigüedad (días)': (evento['fecha']-r['fecha']).days if r else None,
+                       'Origen':'Simulado' if r and r.get('simulado') else 'Registrado' if r else 'Sin registro'})
     return salida
 
 

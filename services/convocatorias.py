@@ -61,14 +61,14 @@ def cargar_evidencias(engine,clases,desde,hasta,federacion=None,club=None,*,incl
         WHERE cl.nombre IN :clases AND co.fecha_inicio BETWEEN :desde AND :hasta
         GROUP BY fp.dni_deportista,co.id_clase,co.id_competicion,co.nombre,co.fecha_inicio,co.nivel
     ), medidas AS (
-        SELECT m.*,ROW_NUMBER() OVER(PARTITION BY dni_deportista ORDER BY fecha DESC,id_registro DESC) orden
+        SELECT m.*,ROW_NUMBER() OVER(PARTITION BY dni_deportista ORDER BY simulado ASC,fecha DESC,id_registro DESC) orden
         FROM public.registro_antropometrico m WHERE fecha<=:hasta
     )
     SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,'''+simulada+''' AS fecha_nacimiento_simulada,d.sexo,d.id_club,c.nombre club,
         c.id_federacion,f.nombre federacion,cl.nombre clase,cl.numero_tripulantes,r.*,
         h.primera_regata_clase,h.ultima_regata_clase,h.temporadas_clase,
         h.patron_historico,h.tripulante_historico,
-        m.fecha fecha_medicion,m.altura,m.peso,m.envergadura
+        m.fecha fecha_medicion,m.simulado AS medicion_simulada,m.altura,m.peso,m.envergadura
     FROM historial h JOIN public.deportista d ON d.dni=h.dni_deportista
     LEFT JOIN resultados r ON r.dni_deportista=h.dni_deportista AND r.id_clase=h.id_clase
     JOIN public.clase cl ON cl.id_clase=h.id_clase
@@ -132,6 +132,7 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
         fisico=perfil_altura(destino,p.get('sexo'),p.get('altura')) if rol=='Tripulante' else {}
         if rol=='Tripulante' and (fisico['nivel_altura'] is None or fisico['nivel_altura']==0):
             pendientes.append(fisico['franja_altura'])
+        if p.get('medicion_simulada'):pendientes.append('Verificar antropometría simulada')
         calculo=desglose(resultados,fecha)
         valorados=[r for r in calculo['resultados'] if r['incluido']]
         if not valorados and rol!='Tripulante':excluidos+=1;continue

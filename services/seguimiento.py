@@ -84,7 +84,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     simulada=('COALESCE(d.fecha_nacimiento_simulada,FALSE)' if dialecto=='sqlite' else
         "COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE)")
     if objetivo=='Completar perfiles':
-        condiciones.append('(d.fecha_nacimiento IS NULL OR '+simulada+' OR m.fecha IS NULL OR m.altura IS NULL OR it.fecha_ultimo_informe IS NULL)')
+        condiciones.append('(d.fecha_nacimiento IS NULL OR '+simulada+' OR m.fecha IS NULL OR m.simulado OR m.altura IS NULL OR it.fecha_ultimo_informe IS NULL)')
     coeficiente, pesos_clase = coeficiente_sql()
     parametros.update(pesos_clase)
     parametros.update(indice_peso_mejor=PESO_MEJOR,indice_peso_media=PESO_MEDIA,indice_top10=REFUERZO_TOP10)
@@ -145,7 +145,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                     CASE nivel WHEN 'Internacional' THEN 0 WHEN 'Nacional' THEN 1 ELSE 2 END,clase) AS preferencia
             FROM comparables
         ), mediciones AS (
-            SELECT dni_deportista,fecha,altura,ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY fecha DESC,id_registro DESC) AS orden
+            SELECT dni_deportista,fecha,altura,simulado,ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY simulado ASC,fecha DESC,id_registro DESC) AS orden
             FROM public.registro_antropometrico WHERE fecha<=:fecha
         ), informes_tecnicos AS (
             SELECT dni_deportista,MAX(fecha) AS fecha_ultimo_informe FROM public.informe
@@ -167,7 +167,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             COALESCE(r.nacionales,0) AS nacionales,COALESCE(r.internacionales,0) AS internacionales,
             COALESCE(r.top10_nacionales,0) AS top10_nacionales,COALESCE(r.top10_internacionales,0) AS top10_internacionales,
             t.clase AS clase_tendencia,t.nivel AS nivel_tendencia,t.media_anterior,t.media_reciente,t.mejora_puestos,
-            m.fecha AS fecha_ultima_medicion,m.altura,it.fecha_ultimo_informe,
+            m.fecha AS fecha_ultima_medicion,m.simulado AS medicion_simulada,m.altura,it.fecha_ultimo_informe,
             r.mejor_nacional,r.mejor_internacional,r.mejor_autonomico,r.ultima_regata,
             COALESCE(r.indice_resultados,0) AS indice_resultados,COALESCE(r.mejor_valor,0) AS mejor_valor,
             COALESCE(r.resultados_valorados,0) AS resultados_valorados

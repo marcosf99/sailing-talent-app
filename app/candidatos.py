@@ -35,6 +35,7 @@ def edad_en_medicion(nacimiento, fecha):
 def formatear(valor):
     if valor is None:
         return "—"
+    if isinstance(valor,bool):return 'Sí' if valor else 'No'
     if hasattr(valor, "strftime"):
         return valor.strftime("%d/%m/%Y")
     if isinstance(valor, (int, float)) or hasattr(valor, "as_tuple"):
@@ -46,7 +47,7 @@ def tabla_comparacion(personas):
     campos = {
         "club": "Club", "federacion": "Federación", "sexo": "Sexo", "edad": "Edad (años)",
         "clases_activas": "Clases activas", "fecha_medicion": "Fecha de medición",
-        **INDICADORES, "participaciones": "Participaciones", "mejor_puesto": "Mejor puesto general",
+        **INDICADORES,"medicion_simulada":"Medición simulada", "participaciones": "Participaciones", "mejor_puesto": "Mejor puesto general",
     }
     filas = [{"Indicador": etiqueta} for etiqueta in campos.values()]
     for persona in personas:
@@ -169,6 +170,7 @@ def mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados):
               'Edad (meses)': edad_meses(p.get('fecha_nacimiento'), r['fecha'])}
              for p, etiqueta in zip(comparados, etiquetas)
              for r in historiales.get(p['dni'], []) if r['fecha'] <= fecha]
+    if any(r.get('simulado') for r in filas):st.warning('La comparación incluye antropometría simulada: sirve para pruebas, no describe el físico real.')
     disponibles = [campo for campo in INDICADORES if any(r.get(campo) is not None and pd.notna(r[campo]) for r in filas)]
     if not disponibles:
         st.info('No hay mediciones antropométricas disponibles hasta la fecha de consulta para estos regatistas.')
@@ -194,11 +196,11 @@ def mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados):
         st.info('No hay mediciones con edad conocida para esta comparación.')
         return
     marco = pd.DataFrame([{'Regatista': r['Regatista'], 'Fecha': r['fecha'], 'Registro': r['id_registro'],
-                           'Valor': float(r[indicador]), 'Edad al medir': r['Edad al medir'],
+                           'Valor': float(r[indicador]),'Origen':'Simulado' if r.get('simulado') else 'Registrado', 'Edad al medir': r['Edad al medir'],
                            'Edad (meses)': r['Edad (meses)']} for r in conocidos])
     # Igual criterio que la evolución individual: última medición conocida de
     # cada indicador por día, sin perderla por otra medición parcial posterior.
-    marco = marco.sort_values(['Regatista', 'Fecha', 'Registro']).drop_duplicates(['Regatista', 'Fecha'], keep='last')
+    marco = marco.sort_values(['Regatista', 'Fecha','Origen', 'Registro'],ascending=[True,True,False,True]).drop_duplicates(['Regatista', 'Fecha'], keep='last')
     grafico = alt.Chart(marco).mark_line(point=True).encode(
         x=(alt.X('Edad (meses):Q', title='Edad al medir', scale=alt.Scale(zero=False),
                  axis=alt.Axis(tickCount=6, tickMinStep=1, labelOverlap=True,
@@ -208,7 +210,7 @@ def mostrar_comparacion_fisica(proveedor, fecha, motor, lectura, comparados):
         color=alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, scheme='tableau10')),
         order=alt.Order('Fecha:T'),
         tooltip=['Regatista:N', alt.Tooltip('Fecha:T', format='%d/%m/%Y'),
-                 alt.Tooltip('Edad al medir:N', title='Edad en la medición'),
+                 alt.Tooltip('Edad al medir:N', title='Edad en la medición'),'Origen:N',
                  alt.Tooltip('Valor:Q', title=INDICADORES[indicador], format='.2f')],
     )
     marcas = []
