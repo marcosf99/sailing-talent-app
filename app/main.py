@@ -186,11 +186,12 @@ def pagina_consulta():
     st.write("Consulta de regatistas y seguimiento de su trayectoria deportiva.")
     st.caption('Encuentra perfiles para observar, revisa sus evidencias y estudia su posible transición de clase.')
     objetivo=st.radio('¿A quién quieres observar?',
-        ['Explorar trayectorias','Resultados destacados','Mejora de puestos','Experiencia internacional'],
+        ['Explorar trayectorias','Resultados destacados','Completar perfiles','Mejora de puestos','Experiencia internacional'],
         horizontal=True,key='consulta_objetivo',on_change=cambiar_objetivo_consulta)
     explicaciones={
         'Explorar trayectorias':'Elige una clase o busca un regatista. Las clases marcadas se combinan con Y.',
         'Resultados destacados':'Al menos un top 10 nacional o internacional en el periodo y las clases de resultados seleccionadas.',
+        'Completar perfiles':'Top 10 nacionales o internacionales con nacimiento por verificar, antropometría incompleta o informe técnico pendiente. La prioridad usa los resultados, sin dar por verificados los nacimientos simulados.',
         'Mejora de puestos':'Compara las dos regatas más recientes con las dos anteriores de la misma clase y nivel. Se requieren cuatro resultados y periodos sin solapamiento.',
         'Experiencia internacional':'Perfiles con resultados internacionales en el periodo y las clases de resultados seleccionadas.'}
     st.caption(explicaciones[objetivo])
@@ -321,6 +322,13 @@ def pagina_consulta():
             st.caption('Nacimiento simulado: la edad sirve para ensayos y requiere verificación para una decisión deportiva real.')
     if acceso.puede_editar():
         gestion_deportistas.acceso_edicion(proveedor,dni,PAGINA_GESTION,clave='consulta_editar_ficha')
+        a_accion,b_accion=st.columns(2)
+        if a_accion.button('Registrar antropometría',key='consulta_ir_antropometria'):
+            st.session_state['antropo_ficha_solicitada']=(proveedor,dni)
+            st.switch_page(PAGINA_ANTROPOMETRIA)
+        if b_accion.button('Añadir informe técnico',key='consulta_ir_informe'):
+            st.session_state['informes_ficha_solicitada']=(proveedor,dni)
+            st.switch_page(PAGINA_INFORMES)
     a, b, c = st.columns(3)
     a.metric("Participaciones", p["participaciones"])
     b.metric("Mejor puesto general", valor(p["mejor_puesto"], "º"))
@@ -349,6 +357,7 @@ def pagina_consulta():
     with fisico:
         evolucion(contenido["mediciones"], contenido['trayectoria'], p, fecha)
     with equipos:
+        exploracion_regatistas.mostrar_experiencia(contenido,fecha,simulada=bool(personas[dni].get('fecha_nacimiento_simulada')))
         st.subheader("Trayectoria por clases y equipos")
         historial = datos.agrupar_equipos(contenido["trayectoria"], fecha)
         if historial:
@@ -452,6 +461,8 @@ if acceso.puede_editar():
     revisar_cierres_por_edad(PROVEEDOR)
 PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="gestion-deportistas")
 PAGINA_REVISION=st.Page(pagina_revision,title="Revisión de participantes",url_path="revision-participantes")
+PAGINA_ANTROPOMETRIA=st.Page(pagina_antropometria,title="Registros antropométricos",url_path="registros-antropometricos")
+PAGINA_INFORMES=st.Page(pagina_informes,title="Informes técnicos",url_path="informes-tecnicos")
 PAGINAS = {
     "": [
     st.Page(pagina_consulta, title="Consulta de regatistas", default=True),
@@ -459,9 +470,9 @@ PAGINAS = {
     ],
     "Gestión deportiva": [
     PAGINA_GESTION,
-    st.Page(pagina_antropometria, title="Registros antropométricos", url_path="registros-antropometricos"),
+    PAGINA_ANTROPOMETRIA,
     st.Page(pagina_unidades, title="Unidades competitivas", url_path="unidades-competitivas"),
-    st.Page(pagina_informes, title="Informes técnicos", url_path="informes-tecnicos"),
+    PAGINA_INFORMES,
     st.Page(pagina_programas, title="Programas de tecnificación", url_path="programas-tecnificacion"),
     ],
     "Clasificaciones": [

@@ -14,6 +14,10 @@ se agrupan en un desplegable; los filtros aplicados siguen visibles fuera de él
   esa selección. Participar no implica por sí mismo mayor talento.
 - **Mejora de puestos:** mejora del puesto medio entre las dos regatas más
   recientes y las dos anteriores, siempre de la misma clase y nivel.
+- **Completar perfiles:** top 10 nacional o internacional con nacimiento ausente
+  o simulado, sin medición, con altura ausente en la última medición o sin informe
+  técnico. Se ordenan por el índice deportivo seleccionado, antes del límite de
+  tarjetas. No se considera completa una ficha por tener una fecha ficticia.
 
 Los objetivos se aplican en la base de datos **antes** de ordenar y limitar a
 los doce perfiles que se presentan. La consulta continúa siendo una sola
@@ -55,8 +59,85 @@ olímpicas las separan de los grupos de edad verificada y recuerdan que requiere
 confirmación antes de valorar una convocatoria real. Las edades ficticias solo
 sirven para probar el comportamiento de los filtros y visualizaciones.
 
-Esta entrega no crea probabilidades de éxito, edades ideales, rangos físicos
-de selección ni convocatorias automáticas. Para evaluar un detector de talento
+Esta entrega no crea probabilidades de éxito ni convocatorias automáticas. Para evaluar un detector de talento
 harán falta nacimientos y otras observaciones verificadas, historial suficiente
 y una validación con resultados posteriores que no se hayan usado al calcular
 las señales.
+
+## Completar los perfiles prioritarios
+
+Las tarjetas indican qué datos faltan. Desde la ficha, el editor puede abrir
+directamente la edición de datos, un registro antropométrico o un informe técnico
+para ese deportista, sin buscarlo de nuevo entre los primeros 500 nombres.
+No se escriben datos hasta guardar el formulario correspondiente. Los permisos
+de consulta se mantienen sin acceso a esas acciones de edición.
+
+La medición utilizada es la última por fecha e identificador hasta la fecha de
+consulta. Si esa medición no tiene altura, no se toma silenciosamente una altura
+de un registro anterior. Los informes futuros tampoco completan una ficha en una
+consulta histórica. Tener un informe o medición no garantiza su calidad o vigencia:
+el técnico debe revisar sus fechas y contenido.
+
+## Propuestas de patrones y tripulantes
+
+Para patrones se mantiene el índice de resultados como criterio principal, por
+clase de procedencia y cohorte de dos años. No se cambia su fórmula ni se divide
+por los años de experiencia observada.
+
+Para tripulantes se utiliza exclusivamente la altura de las filas T de la tabla
+aportada por el responsable del proyecto:
+
+| Embarcación | Sexo | Mínima cm | Recomendada cm | Altura que suma cm |
+| --- | --- | ---: | ---: | ---: |
+| 49er | Masculino | 178 | >182 | >186 |
+| 49erFX | Femenino | 170 | >174 | >178 |
+| 470 | Masculino | 177 | >181 | >184 |
+| 470 | Femenino | 174 | >177 | >180 |
+| Nacra 17 | Masculino | 176 | >180 | >185 |
+| Nacra 17 | Femenino | 174 | >177 | >180 |
+
+La mínima es inclusiva. Los dos umbrales con `>` son estrictos: exactamente
+182 cm en 49er masculino corresponde a mínima, y exactamente 186 a recomendada.
+El orden prioriza altura que suma, recomendada y mínima; dentro de cada franja,
+sexo y cohorte se utiliza el índice de resultados. No se puntúan centímetros
+adicionales dentro de una franja. No se utilizan pesos, envergadura ni alturas
+de patrones de esa tabla. Es una referencia del proyecto, no una regla oficial
+de elegibilidad ni una predicción validada de talento.
+
+Cada tripulante aparece una vez, reuniendo las clases de procedencia elegidas.
+Por defecto se permiten posibles cambios de puesto; el técnico puede exigir
+experiencia registrada como tripulante. También se permiten perfiles sin
+resultados en el periodo si tienen resultados históricos en esas clases, con
+el índice mostrado como «Sin resultados». No se inventan participaciones. Las
+personas que nunca tienen resultados en las clases seleccionadas no entran en
+esta búsqueda basada en el archivo deportivo.
+
+Sin altura o sexo no se atribuye una franja física; el perfil queda pendiente.
+Estar por debajo de la mínima requiere revisión y no supone una exclusión
+definitiva. Las edades simuladas siguen agrupadas por separado y requieren
+verificación antes de tomar una decisión real. En 470 y Nacra 17 se estudian
+puestos individuales para eventos mixtos, sin formar parejas automáticamente.
+
+## Experiencia y tiempo restante
+
+La ficha y las propuestas muestran la primera y última regata conocida por
+clase y el tiempo desde el primer registro. La ficha incluye también el número
+de años naturales distintos con resultados. El primer registro es un mínimo
+documentado de experiencia, no la fecha real de inicio ni una prueba de actividad
+continua. Las propuestas consultan todo el historial anterior a su fecha de
+evaluación para este contexto, aunque el índice se limite a un periodo menor.
+
+Se muestran por separado:
+
+- **Límite de clase configurado:** Optimist, 31 de diciembre del año que cumple
+  15; ILCA 4, 31 de diciembre del año que cumple 17. El rango habitual 15–18
+  de 420 no genera un cierre obligatorio. Sin límite definido no se inventa uno.
+- **Categoría Sub elegida:** final del año anterior a cumplir N para SubN,
+  con opciones Sub17, Sub19, Sub21 y Sub23. Es una convención de año natural
+  para la exploración, que debe contrastarse con el anuncio de cada convocatoria.
+
+Los años naturales restantes incluyen el actual; cero indica plazo finalizado.
+En propuestas se filtran quienes ya terminaron la categoría Sub elegida; sin
+nacimiento permanecen pendientes. Con nacimiento simulado los plazos y filtros
+son de ensayo, no una comprobación de elegibilidad real. Sin nacimiento no se
+calculan fechas límite. Esta consulta no modifica ni cierra unidades competitivas.

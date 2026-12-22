@@ -104,7 +104,8 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(at.title[0].value,'Sailing Talent')
         self.assertEqual([x.label for x in at.tabs],['Resultados deportivos','Evolución física','Trayectoria y equipos','Informes técnicos'])
         self.assertEqual(at.metric[0].value,'2')
-        self.assertEqual(len(at.dataframe),6)
+        self.assertEqual(len(at.dataframe),7)
+        self.assertTrue(any('Primer resultado' in list(d.value.columns) for d in at.dataframe))
         self.assertEqual(len(at.get('arrow_vega_lite_chart')),3)
 
     def test_consulta_no_muestra_editar_ficha_ni_comprueba_cierres(self):

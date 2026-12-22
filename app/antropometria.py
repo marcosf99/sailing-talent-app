@@ -15,6 +15,10 @@ def cargar_historial(motor, dni):
 
 
 def mostrar(proveedor, motor, lectura):
+    solicitud=st.session_state.pop('antropo_ficha_solicitada',None)
+    if solicitud and solicitud[0]==proveedor:
+        st.session_state['antropo_acceso_directo']=solicitud
+        st.session_state['antropo_documento']=solicitud[1]
     st.title("Registros antropométricos")
     st.write("Añade una medición al historial de un regatista.")
     etiqueta = "Supabase" if proveedor == "supabase" else "Google Cloud SQL"
@@ -27,10 +31,16 @@ def mostrar(proveedor, motor, lectura):
         texto = st.text_input("Buscar por nombre, apellidos o club", key="antropo_texto")
         buscar = st.form_submit_button("Buscar regatista")
     if buscar:
+        st.session_state.pop('antropo_acceso_directo',None)
         st.session_state["antropo_busqueda_aplicada"] = texto.strip()
         st.session_state.pop("antropo_documento", None)
     busqueda = st.session_state.get("antropo_busqueda_aplicada", "")
-    personas = lectura((proveedor, "buscar", (busqueda, None)), datos.buscar, motor, busqueda, None)
+    directo=st.session_state.get('antropo_acceso_directo')
+    if directo and directo[0]==proveedor:
+        persona=lectura((proveedor,'persona_directa',directo[1]),datos.cargar_persona_directa,motor,directo[1])
+        personas=[persona] if persona else []
+        st.caption('Deportista abierto desde su ficha. Puedes buscar otro para cambiar de selección.')
+    else:personas = lectura((proveedor, "buscar", (busqueda, None)), datos.buscar, motor, busqueda, None)
     if not personas:
         st.info("No se han encontrado deportistas. Cambia la búsqueda o crea primero su ficha.")
         return
@@ -45,6 +55,7 @@ def mostrar(proveedor, motor, lectura):
     p = mapa[dni]
     nacimiento = p.get("fecha_nacimiento")
     st.caption(f'Deportista seleccionado: {p["nombre"]} {p["apellidos"]} · Año de nacimiento: {nacimiento.year if nacimiento else "Sin registrar"}')
+    if p.get('fecha_nacimiento_simulada'):st.caption('Nacimiento simulado: pendiente de verificar.')
     historial = lectura((proveedor, "historial_completo", dni), cargar_historial, motor, dni)
     with st.expander(f"Historial registrado ({len(historial)} mediciones)", expanded=True):
         if historial:

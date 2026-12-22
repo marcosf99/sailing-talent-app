@@ -13,6 +13,10 @@ ETIQUETAS = {"estrategia": "Estrategia", "tactica": "Táctica", "trimado": "Trim
 
 
 def mostrar(proveedor, motor, lectura):
+    solicitud=st.session_state.pop('informes_ficha_solicitada',None)
+    if solicitud and solicitud[0]==proveedor:
+        st.session_state['informes_acceso_directo']=solicitud
+        st.session_state['informes_deportista']=solicitud[1]
     st.title("Informes técnicos")
     st.write("Registra una valoración del deportista y las observaciones del equipo técnico.")
     etiqueta = "Supabase" if proveedor == "supabase" else "Google Cloud SQL"
@@ -29,10 +33,16 @@ def mostrar(proveedor, motor, lectura):
         texto = st.text_input("Buscar deportista por nombre, apellidos o club", key="informes_texto")
         buscar = st.form_submit_button("Buscar deportista")
     if buscar:
+        st.session_state.pop('informes_acceso_directo',None)
         st.session_state["informes_busqueda_aplicada"] = texto.strip()
         st.session_state.pop("informes_deportista", None)
     busqueda = st.session_state.get("informes_busqueda_aplicada", "")
-    personas = lectura((proveedor, "buscar", (busqueda, None)), datos.buscar, motor, busqueda, None)
+    directo=st.session_state.get('informes_acceso_directo')
+    if directo and directo[0]==proveedor:
+        persona=lectura((proveedor,'persona_directa',directo[1]),datos.cargar_persona_directa,motor,directo[1])
+        personas=[persona] if persona else []
+        st.caption('Deportista abierto desde su ficha. Puedes buscar otro para cambiar de selección.')
+    else:personas = lectura((proveedor, "buscar", (busqueda, None)), datos.buscar, motor, busqueda, None)
     if not personas:
         st.info("No se han encontrado deportistas. Cambia la búsqueda o crea primero su ficha.")
         return
@@ -47,6 +57,7 @@ def mostrar(proveedor, motor, lectura):
     p = mapa[dni]
     nacimiento = p.get("fecha_nacimiento")
     st.caption(f'Año de nacimiento: {nacimiento.year if nacimiento else "Sin registrar"}')
+    if p.get('fecha_nacimiento_simulada'):st.caption('Nacimiento simulado: pendiente de verificar.')
     historial = lectura((proveedor, "informes", dni), servicio.listar_informes, motor, dni)
     with st.expander(f"Informes registrados ({len(historial)})", expanded=False):
         if not historial:

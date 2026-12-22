@@ -4,6 +4,7 @@ import altair as alt
 import streamlit as st
 from services import seguimiento
 from services.indice_resultados import COEFICIENTES_CLASE, desglose
+from services.contexto_deportivo import datos_por_completar,contexto_clase
 from app import candidatos
 
 
@@ -31,6 +32,8 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             st.markdown(f'Índice de resultados: **{indice}**')
             st.markdown('**Señales para el seguimiento**')
             for motivo in seguimiento.senales_observacion(p):st.caption(motivo)
+            pendientes=datos_por_completar(p)
+            if pendientes:st.caption('Datos a priorizar: '+' · '.join(pendientes))
             st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
                 [('mejor_internacional','Mejor internacional'),('mejor_nacional','Mejor nacional')]))
             if p.get('participaciones'):
@@ -122,3 +125,27 @@ def mostrar_resumen(contenido,fecha):
     marco['Mejor puesto']=pd.to_numeric(marco['Mejor puesto'],errors='coerce').astype('Int64')
     st.dataframe(marco,hide_index=True,width='stretch')
     st.caption('Año natural de inicio de la regata. No se suman puntos de pruebas distintas ni se compara un puesto autonómico con uno internacional. El historial puede estar incompleto.')
+
+
+def mostrar_experiencia(contenido,fecha,*,simulada=False):
+    st.subheader('Experiencia registrada y tiempo disponible')
+    sub=st.selectbox('Categoría de edad para consultar el plazo',[None,17,19,21,23],
+        format_func=lambda n:f'Sub{n}' if n else 'Sin categoría de edad seleccionada',key='consulta_categoria_contexto')
+    grupos={}
+    for r in contenido['resultados']:
+        if r['fecha_inicio']<=fecha:grupos.setdefault(r['clase'],[]).append(r['fecha_inicio'])
+    if not grupos:st.info('Faltan resultados para documentar la experiencia en cada clase.');return
+    filas=[]
+    for clase,fechas in sorted(grupos.items()):
+        c=contexto_clase(clase,min(fechas),max(fechas),fecha,contenido['ficha'].get('fecha_nacimiento'),simulada,sub,len({f.year for f in fechas}))
+        filas.append({'Clase':clase,'Primer resultado':c['primera'],'Último resultado':c['ultima'],
+            'Años desde primer registro':round(c['anios_registrados'],1),'Años naturales con resultados':c['temporadas_con_resultados'],
+            'Fin por edad de clase':c['limite_clase']['fin'] if c['limite_clase'] else None,
+            'Años naturales restantes en clase':c['limite_clase']['temporadas'] if c['limite_clase'] else None,
+            'Fin de categoría elegida':c['limite_categoria']['fin'] if c['limite_categoria'] else None,
+            'Años naturales restantes en categoría':c['limite_categoria']['temporadas'] if c['limite_categoria'] else None})
+    st.dataframe(pd.DataFrame(filas),hide_index=True,width='stretch')
+    st.caption('El primer resultado conocido no es necesariamente el inicio real en la clase. El archivo puede empezar después y tener temporadas sin resultados; ese tiempo no se usa como penalización automática.')
+    st.caption('Se muestran por separado los límites del proyecto para Optimist e ILCA 4 y la categoría Sub elegida. En 420, 15–18 es un rango habitual, no un cierre obligatorio.')
+    st.caption('Los años naturales restantes incluyen el actual; cero indica un plazo finalizado. Sin nacimiento registrado o límite definido, el plazo queda sin calcular.')
+    if simulada:st.caption('Plazos por edad simulados: verificar el nacimiento antes de tomar decisiones reales.')

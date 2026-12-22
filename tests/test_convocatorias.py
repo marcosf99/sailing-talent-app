@@ -66,6 +66,52 @@ class Propuestas(unittest.TestCase):
             with self.assertRaises(ValueError):self.proponer([],**opciones)
         with self.assertRaises(ValueError):s.proponer([],destino='ILCA 6',fecha=FECHA,rol='Tripulante')
 
+    def test_tripulante_altura_antes_que_resultados_y_peso_no_puntua(self):
+        filas=[evidencia('D1',altura=180,peso=90,tripulante=1),
+            evidencia('D2',altura=182,peso=50,tripulante=1,puesto=40),
+            evidencia('D3',altura=185,peso=100,tripulante=1,puesto=100)]
+        ps=self.proponer(filas,rol='Tripulante')
+        self.assertEqual([p['dni'] for p in ps],['D2','D3','D1'])
+        # Dentro de altura que suma, el peso no altera el orden deportivo.
+        self.assertEqual(ps[0]['nivel_altura'],3)
+
+    def test_tripulante_franjas_y_desempate_por_resultado_no_por_centimetros(self):
+        filas=[evidencia('D1',altura=177,tripulante=1,puesto=1),
+            evidencia('D2',altura=179,tripulante=1,puesto=40),
+            evidencia('D3',altura=178,tripulante=1,puesto=20)]
+        ps=self.proponer(filas,rol='Tripulante')
+        self.assertEqual([p['dni'] for p in ps],['D3','D2','D1'])
+        self.assertEqual([p['nivel_altura'] for p in ps],[2,2,1])
+
+    def test_tripulante_una_persona_multiples_clases_y_sin_resultados_actuales(self):
+        filas=[evidencia(altura=180,tripulante=1),evidencia(clase='Optimist',id_competicion=2,altura=180,tripulante=1),
+            evidencia('D2',altura=181,tripulante=1,id_competicion=None,fecha_inicio=None,
+                primera_regata_clase=date(2022,1,1),ultima_regata_clase=date(2022,1,1))]
+        ps=self.proponer(filas,rol='Tripulante')
+        self.assertEqual(len(ps),2)
+        d1=next(p for p in ps if p['dni']=='D1')
+        self.assertEqual(len(d1['experiencias']),2)
+        d2=next(p for p in ps if p['dni']=='D2')
+        self.assertEqual(d2['regatas'],0);self.assertIsNone(d2['mejor'])
+        self.assertEqual(d2['evidencias'],[])
+        self.assertEqual(d2['experiencias'][0]['primera'],date(2022,1,1))
+
+    def test_altura_ausente_o_inferior_requiere_revision_no_exclusion(self):
+        for altura in [None,150]:
+            p=self.proponer([evidencia(altura=altura,tripulante=1)],rol='Tripulante')[0]
+            self.assertEqual(p['estado'],'Por confirmar')
+        patron=self.proponer([evidencia(altura=150)])[0]
+        self.assertNotIn('nivel_altura',patron)
+        self.assertEqual(patron['estado'],'Para observación')
+
+    def test_categoria_calendarizada_y_experiencia_fuera_del_periodo(self):
+        fila=evidencia(primera_regata_clase=date(2022,1,1),ultima_regata_clase=date(2026,5,1))
+        p=self.proponer([fila],categoria_sub=19)[0]
+        self.assertGreater(p['experiencias'][0]['anios_registrados'],4)
+        self.assertIsNone(p['experiencias'][0]['limite_clase'])
+        self.assertEqual(p['experiencias'][0]['limite_categoria']['fin'],date(2026,12,31))
+        self.assertEqual(self.proponer([fila],categoria_sub=17),[])
+
 
 class Consulta(unittest.TestCase):
     def setUp(self):
@@ -94,6 +140,22 @@ class Consulta(unittest.TestCase):
         self.assertEqual(s.cargar_evidencias(self.engine,['420'],date(2026,1,1),FECHA,club=2),[])
         self.assertTrue(s.contexto(self.engine,FECHA))
 
+    def test_historial_fuera_del_periodo_no_fabrica_resultados(self):
+        desde=date(2026,10,31)
+        self.assertEqual(s.cargar_evidencias(self.engine,['420'],desde,FECHA),[])
+        filas=s.cargar_evidencias(self.engine,['420'],desde,FECHA,incluir_sin_resultados=True)
+        self.assertEqual(len(filas),2)
+        self.assertTrue(all(r['id_competicion'] is None for r in filas))
+        self.assertTrue(all(r['primera_regata_clase']==date(2026,10,1) for r in filas))
+        self.assertTrue(all(r['temporadas_clase']==1 for r in filas))
+
+    def test_ultima_medicion_parcial_no_recupera_altura_antigua(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO registro_antropometrico(fecha,peso,dni_deportista) VALUES ('2026-10-01',65,'D1')")
+        fila=next(r for r in s.cargar_evidencias(self.engine,['420'],date(2026,1,1),FECHA) if r['dni']=='D1')
+        self.assertIsNone(fila['altura'])
+        self.assertEqual(fila['fecha_medicion'],date(2026,10,1))
+
 
 SCRIPT='''
 from datetime import date
@@ -104,6 +166,21 @@ candidatos.mostrar('supabase',date(2026,11,1),'motor',lectura)
 
 
 class Interfaz(unittest.TestCase):
+    def test_tripulantes_sin_resultados_actuales_altura_y_plazos_separados(self):
+        fila=evidencia(altura=180,tripulante=1,id_competicion=None,fecha_inicio=None,
+            primera_regata_clase=date(2022,1,1),ultima_regata_clase=date(2022,1,1))
+        with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=date(2026,5,1),regatas=1)]),patch.object(s,'cargar_evidencias',return_value=[fila]) as leer:
+            at=AppTest.from_string(SCRIPT).run()
+            at.selectbox(key='olimpica_destino').set_value('470').run()
+            at.selectbox(key='olimpica_rol_470').set_value('Tripulante').run()
+            at.selectbox(key='olimpica_categoria_470_Tripulante').set_value(19)
+            next(b for b in at.button if b.label=='Generar propuestas').click().run()
+            self.assertEqual(len(at.exception),0)
+            self.assertTrue(leer.call_args.kwargs['incluir_sin_resultados'])
+            self.assertTrue(any(m.value=='Sin resultados' for m in at.metric))
+            self.assertTrue(any('Categoría de edad de la convocatoria:' in c.value for c in at.caption))
+            self.assertTrue(any('no un cierre obligatorio' in c.value for c in at.caption))
+
     def test_comparacion_existente_sigue_accesible(self):
         from app import datos
         with patch.object(s,'contexto',return_value=[]),patch.object(datos,'cargar_clases',return_value=[]),patch.object(datos,'cargar_candidatos',return_value=[]):
