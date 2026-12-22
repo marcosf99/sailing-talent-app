@@ -49,6 +49,31 @@ no equivale a falta de potencial.
 
 ## Evidencias en pantalla
 
+La ficha abre con **Resumen de trayectoria**. Las tarjetas por clase muestran
+primera y última regata conocida, número de regatas distintas, años naturales
+con resultados, puestos registrados y mejores resultados nacionales e
+internacionales. Los plazos por límite de clase y categoría Sub seleccionada se
+presentan por separado y marcan cuándo utilizan un nacimiento simulado.
+
+La línea temporal sitúa en carriles las primeras regatas, top 10 nacionales e
+internacionales, mediciones e informes técnicos. Permite ampliar y desplazar
+fechas, filtrar por año/clase/tipo y consultar el detalle de cada hito. Puede
+incluir también las restantes regatas. Las mediciones y los informes permanecen
+como contexto del deportista al filtrar clases; no se atribuyen a una embarcación
+sin evidencia. Las fechas deportivas son las de inicio de la regata.
+
+Una clase sin resultados solo muestra el inicio de su unidad, expresamente
+identificado como «sin regatas». No se mezclan las dos referencias para calcular
+experiencia. Tampoco se dibujan bandas de actividad continua ni flechas de
+abandono: una primera participación en otra clase no demuestra dejar la anterior.
+Se deduplican competiciones de varias unidades, conservando el mejor puesto de
+la ficha, igual que en el índice. Los registros futuros quedan fuera del resumen.
+
+Este resumen utiliza todo el contenido de la ficha hasta la consulta, con filtros
+visuales propios. Los filtros del índice siguen aplicándose a la pestaña de
+resultados. El detalle de equipos pasa a un desplegable en el resumen; no se
+añade una quinta pestaña. No se crean datos ni nuevas consultas para el gráfico.
+
 Las tarjetas muestran el índice, top 10 y cambios de puesto que respaldan el
 seguimiento. La ficha añade un gráfico de puestos por fecha, con una única
 clase y nivel a la vez. El primer puesto aparece arriba, los puntos identifican

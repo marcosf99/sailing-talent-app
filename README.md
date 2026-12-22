@@ -952,6 +952,21 @@ aportaciones reproduce el índice. La fórmula, los ejemplos y sus limitaciones
 se documentan en [Índice de resultados](docs/indice_resultados.md).
 Los objetivos de búsqueda, las señales de observación y el gráfico de evolución
 se describen en [Exploración deportiva](docs/exploracion_deportiva.md).
+
+La pantalla **Prioridades y seguimiento** reúne las revisiones pendientes,
+resultados destacados, datos por completar y posibles tripulantes por altura.
+Cada ficha permite asignar un técnico responsable, estado, prioridad, próxima
+acción y fecha de revisión, con historial de decisiones y protección frente a
+ediciones simultáneas. Requiere la migración
+`sql/migrations/009_seguimiento_deportista.sql` (incluida en el esquema completo).
+Las instrucciones y criterios están en [Seguimiento de deportistas](docs/seguimiento_deportistas.md).
+
+El comparador añade una [comparación deportiva](docs/comparacion_deportiva.md)
+por clase, puesto, nivel y edad al competir, con experiencia registrada y regatas
+compartidas. La posición relativa por tamaño de flota se ofrece solo en
+nacionales/autonómicos con total y fuente confirmados (migración 010).
+En internacionales se conserva el puesto publicado sin utilizar tamaño de flota.
+
 No se usan los puntos publicados por regatas distintas como
 una escala común. El índice es una propuesta de ordenación descriptiva, no un
 modelo validado de talento: no ajusta por edad, tamaño de flota ni nivel real de
@@ -959,8 +974,8 @@ los rivales. Las fichas sin resultados quedan visibles con índice cero.
 
 La base filtra, agrega y ordena en una consulta antes del límite de 500 fichas.
 El usuario puede escoger otros órdenes; la vista compacta deja las columnas
-adicionales disponibles en Mostrar todas las columnas deportivas. No hay cambios
-de esquema ni escrituras en bases de datos para esta funcionalidad.
+adicionales disponibles en Mostrar todas las columnas deportivas. La exploración
+no escribe datos; el guardado explícito de planes utiliza la tabla de seguimiento.
 
 ### Navegación horizontal
 

@@ -48,6 +48,18 @@ class Duplicados(unittest.TestCase):
         fichas[0]['nombre']='Miguel';fichas[1]['nombre']='Jesús'
         self.assertEqual(s.posibles(fichas),[])
 
+    def test_union_conserva_planes_y_mantiene_decision_vigente_del_destino(self):
+        from services import planes_seguimiento as planes
+        from test_planes_seguimiento import campos
+        planes.guardar(self.engine,campos(dni_deportista=self.origen,motivo='Origen'),0,'editor')
+        planes.guardar(self.engine,campos(dni_deportista=self.destino,motivo='Destino'),0,'editor')
+        plan=s.preparar(self.engine,self.origen,self.destino)
+        self.unir(version=plan['version'])
+        hist=planes.historial(self.engine,self.destino)
+        self.assertEqual(len(hist),3)
+        self.assertEqual(hist[0]['motivo'],'Destino')
+        self.assertIn('Origen',[r['motivo'] for r in hist])
+
     def test_union_conserva_resultados_mediciones_informes_y_fuentes(self):
         antes=self.filas('participa_en')
         self.assertEqual(self.unir()['dni'],self.destino)

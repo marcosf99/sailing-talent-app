@@ -25,6 +25,9 @@ candidatos.mostrar_comparador("supabase",date(2026,10,20),"motor",lectura)
 
 class ComparacionInformes(unittest.TestCase):
     def setUp(self):
+        from services import comparacion_deportiva
+        deportivo=patch.object(comparacion_deportiva,'cargar',return_value=[])
+        deportivo.start();self.addCleanup(deportivo.stop)
         self.personas=copy.deepcopy(PERSONAS)
         self.informes={'D1':copy.deepcopy(HISTORIAL), 'D2':[{**HISTORIAL[0], 'id_informe':21,
             'fecha':date(2026,10,19), 'dni_deportista':'D2', 'nombre_tecnico':'Toni',

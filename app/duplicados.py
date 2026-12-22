@@ -65,11 +65,13 @@ def mostrar(proveedor,motor,lectura):
             return v.strftime('%d/%m/%Y') if hasattr(v,'strftime') else (str(v) if v is not None else 'Sin registrar')
         st.dataframe(pd.DataFrame([{'Dato':etiqueta,'Ficha que se conserva':valor(plan['destino'],campo),
             'Ficha que se retira':valor(plan['origen'],campo),'Ficha resultante':valor(plan['ficha_final'],campo)} for campo,etiqueta in etiquetas.items()]),hide_index=True,width='stretch')
-        titulos={'registro_antropometrico':'Mediciones','informe':'Informes técnicos','forma_parte':'Pertenencias a equipos',
+        titulos={'seguimiento_deportista':'Versiones de seguimiento','registro_antropometrico':'Mediciones','informe':'Informes técnicos','forma_parte':'Pertenencias a equipos',
             'participante_importado':'Apariciones en clasificaciones','coincidencia_propuesta':'Propuestas de identidad',
             'variante_nombre_deportista':'Variantes de nombre','descarte_nombre_deportista':'Descartes de nombre'}
         st.dataframe(pd.DataFrame([{'Historial de la ficha retirada':titulos[t],'Registros que se trasladan':n}
             for t,n in plan['cantidades'].items()]),hide_index=True,width='stretch')
+        if plan['cantidades'].get('seguimiento_deportista'):
+            st.info('Se conservarán las versiones de seguimiento. Si ambas fichas tienen un plan, quedará vigente el de la ficha que conservas; revisa su próxima acción tras la unión.')
         if plan['resultados']:
             st.dataframe(pd.DataFrame([{'Ficha':nombre(mapa[r['dni_deportista']]),
                 'Competición':r['competicion'],'Clase':r['clase'],'Nivel':r['nivel'],

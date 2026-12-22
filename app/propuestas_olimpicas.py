@@ -128,6 +128,8 @@ def mostrar(proveedor,fecha,motor,lectura):
         comparados=lectura((proveedor,'comparar',p['hasta'],tuple(seleccion)),datos.comparar,motor,seleccion,p['hasta'])
         if comparados:
             st.dataframe(candidatos.tabla_comparacion(comparados),hide_index=True,width='stretch')
+            from app import comparacion_deportiva
+            comparacion_deportiva.mostrar(proveedor,p['hasta'],motor,lectura,comparados)
             candidatos.mostrar_comparacion_fisica(proveedor,p['hasta'],motor,lectura,comparados)
             consulta_informes.mostrar_comparacion(proveedor,p['hasta'],motor,lectura,comparados)
 
