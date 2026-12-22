@@ -31,6 +31,15 @@ class PruebasFormulario(unittest.TestCase):
         self.assertEqual({x.label for x in at.text_area},{'Fortalezas','Debilidades','Recomendaciones'})
         self.assertEqual(len(at.dataframe[0].value),1)
         self.m[3].assert_not_called()
+
+    def test_acceso_desde_ficha_sin_recorte_de_busqueda(self):
+        self.at.session_state['informes_ficha_solicitada']=('supabase','FUERA500')
+        with patch.object(datos,'cargar_persona_directa',return_value=dict(PERSONAS[0],dni='FUERA500')) as directa:
+            at=self.at.run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(at.selectbox(key='informes_deportista').value,'FUERA500')
+            self.m[0].assert_not_called();self.m[3].assert_not_called()
+            directa.assert_called_with('motor','FUERA500')
     def test_guardado_completo(self):
         at=self.at.run();self.selector('Técnico *').set_value('T1')
         self.selector('Estrategia').set_value(4)

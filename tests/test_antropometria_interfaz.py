@@ -33,6 +33,17 @@ class PruebasFormulario(unittest.TestCase):
         self.assertEqual(len(at.dataframe[0].value),1)
         self.assertTrue(all(n.value is None for n in at.number_input))
         self.m[2].assert_not_called()
+
+    def test_acceso_desde_ficha_conserva_persona_y_no_usa_busqueda_limitada(self):
+        self.at.session_state['antropo_ficha_solicitada']=('supabase','FUERA500')
+        with patch.object(datos,'cargar_persona_directa',return_value=dict(PERSONAS[0],dni='FUERA500')) as directa:
+            at=self.at.run()
+            self.assertEqual(len(at.exception),0)
+            self.assertEqual(at.selectbox(key='antropo_documento').value,'FUERA500')
+            at.run()
+            self.assertEqual(at.selectbox(key='antropo_documento').value,'FUERA500')
+            self.m[0].assert_not_called();self.m[2].assert_not_called()
+            directa.assert_called_with('motor','FUERA500')
     def test_guardado_parcial_y_limpieza(self):
         at=self.at.run();self.medida('Altura (cm)').set_value(150.25)
         self.guardar()

@@ -24,6 +24,27 @@ class Seguimiento(unittest.TestCase):
 
     def leer(self,**filtros):return s.listar_regatistas(self.engine,fecha=date(2026,11,1),**filtros)
 
+    def test_completar_perfiles_prioriza_top10_y_datos_antes_del_limite(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO tecnico(dni,nombre,apellidos) VALUES ('T1','Tecnico','Prueba')")
+            c.exec_driver_sql("INSERT INTO registro_antropometrico(fecha,altura,dni_deportista) VALUES ('2026-01-01',180,'D1')")
+            c.exec_driver_sql("INSERT INTO informe(fecha,dni_deportista,dni_tecnico) VALUES ('2026-01-01','D1','T1')")
+        # D1 está completo; D2 comparte el resultado pero no tiene nacimiento.
+        self.assertEqual([r['dni'] for r in self.leer(objetivo='Completar perfiles',limite=1)],['D2'])
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento_simulada=TRUE WHERE dni='D1'")
+        self.assertEqual({r['dni'] for r in self.leer(objetivo='Completar perfiles')},{'D1','D2'})
+        self.assertEqual(self.leer(objetivo='Completar perfiles',desde_resultados=date(2026,11,1)),[])
+
+    def test_medicion_parcial_e_informe_futuro_no_completan_ficha(self):
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO tecnico(dni,nombre,apellidos) VALUES ('T1','Tecnico','Prueba')")
+            c.exec_driver_sql("INSERT INTO registro_antropometrico(fecha,altura,dni_deportista) VALUES ('2026-01-01',180,'D1'),('2026-10-01',NULL,'D1'),('2027-01-01',190,'D1')")
+            c.exec_driver_sql("INSERT INTO informe(fecha,dni_deportista,dni_tecnico) VALUES ('2027-01-01','D1','T1')")
+        p=next(r for r in self.leer(objetivo='Completar perfiles') if r['dni']=='D1')
+        self.assertEqual(p['fecha_ultima_medicion'],date(2026,10,1))
+        self.assertIsNone(p['altura']);self.assertIsNone(p['fecha_ultimo_informe'])
+
     def test_una_fila_por_persona_y_competicion_sin_duplicados(self):
         sql=[]
         event.listen(self.engine,'before_cursor_execute',lambda c,cu,q,p,ctx,m:sql.append(q))

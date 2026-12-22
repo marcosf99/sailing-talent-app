@@ -13,6 +13,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     objetivos={'Explorar trayectorias':None,
         'Resultados destacados':'(r.top10_nacionales>0 OR r.top10_internacionales>0)',
         'Experiencia internacional':'r.internacionales>0',
+        'Completar perfiles':'(r.top10_nacionales>0 OR r.top10_internacionales>0)',
         'Mejora de puestos':'t.mejora_puestos>0'}
     if objetivo not in objetivos:raise ValueError('Selecciona un objetivo deportivo válido.')
     parametros = dict(busqueda=queries._patron(busqueda), fecha=fecha,
@@ -82,6 +83,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     dialecto=getattr(getattr(engine,'dialect',None),'name','postgresql')
     simulada=('COALESCE(d.fecha_nacimiento_simulada,FALSE)' if dialecto=='sqlite' else
         "COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE)")
+    if objetivo=='Completar perfiles':
+        condiciones.append('(d.fecha_nacimiento IS NULL OR '+simulada+' OR m.fecha IS NULL OR m.altura IS NULL OR it.fecha_ultimo_informe IS NULL)')
     coeficiente, pesos_clase = coeficiente_sql()
     parametros.update(pesos_clase)
     parametros.update(indice_peso_mejor=PESO_MEJOR,indice_peso_media=PESO_MEDIA,indice_top10=REFUERZO_TOP10)
@@ -141,6 +144,12 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                 ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY ultima DESC,
                     CASE nivel WHEN 'Internacional' THEN 0 WHEN 'Nacional' THEN 1 ELSE 2 END,clase) AS preferencia
             FROM comparables
+        ), mediciones AS (
+            SELECT dni_deportista,fecha,altura,ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY fecha DESC,id_registro DESC) AS orden
+            FROM public.registro_antropometrico WHERE fecha<=:fecha
+        ), informes_tecnicos AS (
+            SELECT dni_deportista,MAX(fecha) AS fecha_ultimo_informe FROM public.informe
+            WHERE fecha<=:fecha GROUP BY dni_deportista
         ), clases AS (
             SELECT fp.dni_deportista,
                 STRING_AGG(DISTINCT cl.nombre, ', ' ORDER BY cl.nombre) AS clases_navegadas,
@@ -158,6 +167,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             COALESCE(r.nacionales,0) AS nacionales,COALESCE(r.internacionales,0) AS internacionales,
             COALESCE(r.top10_nacionales,0) AS top10_nacionales,COALESCE(r.top10_internacionales,0) AS top10_internacionales,
             t.clase AS clase_tendencia,t.nivel AS nivel_tendencia,t.media_anterior,t.media_reciente,t.mejora_puestos,
+            m.fecha AS fecha_ultima_medicion,m.altura,it.fecha_ultimo_informe,
             r.mejor_nacional,r.mejor_internacional,r.mejor_autonomico,r.ultima_regata,
             COALESCE(r.indice_resultados,0) AS indice_resultados,COALESCE(r.mejor_valor,0) AS mejor_valor,
             COALESCE(r.resultados_valorados,0) AS resultados_valorados
@@ -166,6 +176,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         LEFT JOIN resumen r ON r.dni_deportista=d.dni
         LEFT JOIN tendencias t ON t.dni_deportista=d.dni AND t.preferencia=1
+        LEFT JOIN mediciones m ON m.dni_deportista=d.dni AND m.orden=1
+        LEFT JOIN informes_tecnicos it ON it.dni_deportista=d.dni
         LEFT JOIN clases cl ON cl.dni_deportista=d.dni
         WHERE """+' AND '.join(condiciones)+"""
         ORDER BY """+ordenes[orden]+""" LIMIT :limite OFFSET :desplazamiento
@@ -174,7 +186,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     if elegidas:consulta=consulta.bindparams(bindparam('clases',expanding=True))
     with engine.connect() as c:
         return [dict(r) for r in c.execute(consulta.columns(
-            fecha_nacimiento=Date(),ultima_regata=Date()),parametros).mappings()]
+            fecha_nacimiento=Date(),ultima_regata=Date(),fecha_ultima_medicion=Date(),fecha_ultimo_informe=Date()),parametros).mappings()]
 
 
 def senales_observacion(persona):
