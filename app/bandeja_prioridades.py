@@ -11,6 +11,18 @@ def mostrar(proveedor,fecha,motor,lectura,pagina_consulta=None):
     st.title('Prioridades y seguimiento')
     st.caption('Señales para decidir a quién observar y tareas para completar su valoración. Las propuestas automáticas no crean seguimientos ni convocatorias por sí solas.')
     if st.session_state.pop('plan_guardado',False):st.success('Seguimiento guardado; historial conservado.')
+    solicitud=st.session_state.pop('plan_ficha_solicitada',None)
+    if solicitud and solicitud[0]==proveedor:st.session_state['plan_acceso_directo']=solicitud
+    directo=st.session_state.get('plan_acceso_directo')
+    if directo and directo[0]==proveedor:
+        persona=lectura((proveedor,'persona_directa',directo[1]),datos.cargar_persona_directa,motor,directo[1])
+        if st.button('Volver a la bandeja',key='plan_volver_bandeja'):
+            st.session_state.pop('plan_acceso_directo',None);st.rerun()
+        if persona:
+            st.subheader(persona['nombre']+' '+persona['apellidos'])
+            seguimiento_deportivo.mostrar(proveedor,motor,lectura,directo[1],expandido=True)
+        else:st.info('La ficha seleccionada ya no está disponible.')
+        return
     seccion=st.radio('Bandeja',['Revisiones y acciones','Resultados destacados','Completar datos','Posibles tripulantes'],horizontal=True,key='plan_bandeja')
     filas=[];personas={}
     if seccion=='Revisiones y acciones':

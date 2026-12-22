@@ -57,18 +57,14 @@ def tabla_comparacion(personas):
     return pd.DataFrame(filas)
 
 
-def mostrar(proveedor, fecha, motor, lectura):
-    vista=st.radio('Objetivo deportivo', ['Transición olímpica','Comparar perfiles'],
-        horizontal=True,key='candidatos_vista')
-    if vista!='Comparar perfiles':
-        from app import propuestas_olimpicas
-        propuestas_olimpicas.mostrar(proveedor,fecha,motor,lectura)
-        return
-    mostrar_comparador(proveedor,fecha,motor,lectura)
+def mostrar(proveedor, fecha, motor, lectura,**paginas):
+    from app import propuestas_olimpicas
+    propuestas_olimpicas.mostrar(proveedor,fecha,motor,lectura,**paginas)
 
 
 def mostrar_comparador(proveedor, fecha, motor, lectura):
-    st.title("Candidatos y comparación")
+    st.title("Comparar regatistas")
+    st.caption('Comparación libre: si aún necesitas elegir candidatos, utiliza Buscar candidatos olímpicos en el menú Transición olímpica.')
     st.write("Explora perfiles por clase, edad y medidas físicas y compara hasta tres regatistas.")
     st.caption("Los filtros son criterios del usuario. No calculan una puntuación de talento ni recomiendan una transición de clase.")
     clases = lectura((proveedor, "clases"), datos.cargar_clases, motor)

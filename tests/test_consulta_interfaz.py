@@ -48,6 +48,9 @@ class TestInterfaz(unittest.TestCase):
         self.addCleanup(edad.stop)
         self.addCleanup(lambda:[p.stop() for p in reversed(self.patches)])
         self.app=AppTest.from_file(str(Path(__file__).resolve().parents[1] / 'app' / 'main.py'),default_timeout=15)
+        # AppTest.switch_page acepta archivos; aquí las páginas son funciones.
+        from streamlit.util import calc_md5
+        self.app._page_hash=calc_md5('regatistas')
         self.app.session_state['consulta_clases']=['Optimist']
 
     def test_aviso_de_fechas_simuladas_visible_en_consulta(self):
@@ -56,6 +59,17 @@ class TestInterfaz(unittest.TestCase):
             at=self.app.run()
         self.assertEqual(len(at.exception),0)
         self.assertTrue(any('1538' in w.value and 'simulada' in w.value for w in at.warning))
+
+    def test_inicio_no_busca_personas_y_abre_regatistas(self):
+        self.app._page_hash=''
+        with patch.object(datos,'buscar',side_effect=buscar) as consulta:
+            at=self.app.run()
+            self.assertEqual(len(at.exception),0)
+            consulta.assert_not_called()
+            self.assertTrue(any(b.key=='inicio_propuestas' for b in at.button))
+            at.button(key='inicio_regatistas').click().run()
+            self.assertEqual(len(at.exception),0)
+            self.assertTrue(any(s.key=='regatista' for s in at.selectbox))
 
     def test_antropometria_simulada_identificada_en_ficha_y_evolucion(self):
         def simulado(*args):
@@ -111,10 +125,11 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.exception),0)
         grupos=navegacion.call_args.args[0]
         self.assertEqual(navegacion.call_args.kwargs['position'],'top')
-        self.assertEqual(list(grupos),['','Gestión deportiva','Clasificaciones'])
-        self.assertEqual([p.title for p in grupos['']],['Consulta de regatistas','Prioridades y seguimiento','Transición olímpica y comparación'])
+        self.assertEqual(list(grupos),['','Transición olímpica','Gestión deportiva','Clasificaciones'])
+        self.assertEqual([p.title for p in grupos['']],['Inicio','Regatistas','Seguimiento'])
+        self.assertEqual([p.title for p in grupos['Transición olímpica']],['Buscar candidatos olímpicos','Comparar regatistas'])
         self.assertEqual([p.url_path for p in grupos['Clasificaciones']],['importar-clasificaciones','revision-participantes'])
-        self.assertEqual(sum(len(p) for p in grupos.values()),10)
+        self.assertEqual(sum(len(p) for p in grupos.values()),12)
         self.assertIn('programas-tecnificacion', [p.url_path for p in grupos['Gestión deportiva']])
         self.assertNotIn('Calidad de fichas', [p.title for grupo in grupos.values() for p in grupo])
         self.assertEqual(len(at.sidebar.selectbox),0)
@@ -139,7 +154,7 @@ class TestInterfaz(unittest.TestCase):
         self.assertEqual(len(at.exception), 0)
         self.assertEqual(at.metric[0].value, '2')
         self.assertNotIn('Editar ficha', [b.label for b in at.button])
-        self.assertEqual(list(nav.call_args.args[0]), [''])
+        self.assertEqual(list(nav.call_args.args[0]), ['', 'Transición olímpica'])
         self.edad.assert_not_called()
 
     def test_sin_mediciones_o_resultados(self):

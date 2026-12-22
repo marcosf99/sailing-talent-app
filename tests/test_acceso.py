@@ -130,7 +130,7 @@ class TestAcceso(unittest.TestCase):
             self.entrar()
             self.assertEqual(len(self.at.exception), 0)
             cierres.assert_not_called()
-            self.assertEqual(list(nav.call_args.args[0]), [''])
+            self.assertEqual(list(nav.call_args.args[0]), ['', 'Transición olímpica'])
             self.assertEqual(len(nav.call_args.args[0]['']), 3)
 
     def test_logout_editor_reemplaza_menu_por_login_sin_consultas(self):
