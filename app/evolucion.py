@@ -3,6 +3,7 @@ import altair as alt
 import pandas as pd
 
 from services import transiciones
+from services.perfiles_visuales import PALETA
 
 
 def marcas(persona, unidades, fecha, etiqueta):
@@ -32,7 +33,7 @@ def con_clases(grafico, filas, *, por_edad=False, etiquetas=None):
         r['Etiqueta'] = r['Clase']
         r['Carril'] = i % 3
     marco = pd.DataFrame(ordenadas)
-    color = (alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, scheme='tableau10'))
+    color = (alt.Color('Regatista:N', scale=alt.Scale(domain=etiquetas, range=list(PALETA[:len(etiquetas)])))
              if etiquetas else alt.value('#e69f00'))
     tooltip = ['Regatista:N', 'Clase:N', alt.Tooltip('Fecha:T', title='Inicio registrado', format='%d/%m/%Y'), 'Edad al inicio:N']
     reglas = alt.Chart(marco).mark_rule(strokeDash=[5, 4], opacity=0.7).encode(x=campo, color=color, tooltip=tooltip)

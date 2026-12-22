@@ -82,7 +82,7 @@ WITH mediciones AS (
     WHERE co.fecha_inicio <= :fecha_referencia
     GROUP BY fp.dni_deportista
 ), perfiles AS (
-    SELECT d.dni, d.nombre, d.apellidos, d.fecha_nacimiento, d.sexo,
+    SELECT d.dni, d.nombre, d.apellidos, d.fecha_nacimiento,d.fecha_nacimiento_simulada, d.sexo,
            CAST(EXTRACT(YEAR FROM AGE(CAST(:fecha_referencia AS DATE), d.fecha_nacimiento)) AS INTEGER) AS edad,
            d.id_club, c.nombre AS club, f.id_federacion,
            f.nombre AS federacion, ca.clases_activas,

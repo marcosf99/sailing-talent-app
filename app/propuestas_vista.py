@@ -105,15 +105,10 @@ def mostrar(proveedor,motor,lectura,propuestas,rol,criterios,firma,*,pagina_cons
         st.session_state['olimpica_comparando']=tuple(lista)
     if len(lista)<2:st.caption('Selecciona al menos dos regatistas para abrir la comparación.')
     if tuple(lista)==st.session_state.get('olimpica_comparando') and len(lista)>=2:
-        from app import datos,candidatos,consulta_informes,comparacion_deportiva
+        from app import datos,comparacion_visual
         comparados=lectura((proveedor,'comparar',criterios['hasta'],tuple(lista)),datos.comparar,motor,lista,criterios['hasta'])
         if comparados:
-            resultados,fisico,informes=st.tabs(['Resultados','Antropometría','Informes'])
-            with resultados:comparacion_deportiva.mostrar(proveedor,criterios['hasta'],motor,lectura,comparados)
-            with fisico:
-                st.dataframe(candidatos.tabla_comparacion(comparados),hide_index=True,width='stretch')
-                candidatos.mostrar_comparacion_fisica(proveedor,criterios['hasta'],motor,lectura,comparados)
-            with informes:consulta_informes.mostrar_comparacion(proveedor,criterios['hasta'],motor,lectura,comparados)
+            comparacion_visual.mostrar(proveedor,criterios['hasta'],motor,lectura,comparados)
         else:st.info('No se pudieron recuperar los perfiles de la lista. Actualiza los datos.')
     por_clave={p['dni']+'::'+p['clase']:p for p in propuestas}
     detalle=por_clave.get(st.session_state.get('olimpica_detalle'))

@@ -4,6 +4,41 @@ Disponible al comparar hasta tres perfiles, tanto en el comparador general como
 en la lista de propuestas olímpicas. Es una lectura descriptiva de resultados:
 no crea una puntuación nueva de talento ni modifica el índice existente.
 
+## Lectura visual de las diferencias
+
+La comparación libre y la lista corta olímpica comparten ahora la misma vista.
+Cada persona tiene una tarjeta alineada y un identificador A/B/C, con colores
+consistentes en los gráficos deportivos, físicos e informes de esa selección.
+Los filtros y el catálogo de búsqueda quedan en desplegables al seleccionar
+personas. Las tablas completas se conservan como detalle, evitando que el primer
+paso sea leer un catálogo grande o una matriz de muchas variables.
+
+El usuario elige un **regatista de referencia**. Las tarjetas muestran edad,
+altura, peso y envergadura, con diferencias neutrales respecto a esa referencia.
+La Vista general permite elegir una medida física y ver sus diferencias en
+un eje común con una línea de cero. No se combinan centímetros y kilogramos en
+un radar ni en una puntuación única. Mayor valor no equivale a mayor potencial.
+
+Solo se calcula una diferencia cuando ambos valores existen y son finitos.
+Las medidas físicas deben tener fecha; los orígenes registrado/simulado no se
+mezclan para calcular diferencias. Si las dos fechas son distintas se indica
+el intervalo en días y se advierte que no acredita una diferencia física actual.
+No se inventa una tolerancia de antigüedad ni se interpolan datos para hacerlos
+coincidir. Dos registros simulados permiten ensayar la vista con su aviso; no
+habilitan una conclusión real. Las ausencias quedan pendientes, nunca como cero.
+
+En Resultados las tarjetas muestran mejor puesto y mediana bajo los filtros
+deportivos aplicados. La diferencia de mediana usa la referencia elegida;
+menor puesto es mejor. El número de participaciones se mantiene como cantidad
+de evidencia. En Antropometría se conservan las curvas por fecha o edad, con
+origen y fechas de cada punto. En Informes las valoraciones y observaciones
+se muestran lado a lado, identificando fecha y autor. No se calcula una nota
+global ni diferencias entre informes como si fueran medidas estandarizadas.
+
+Estas vistas son de lectura y no requieren una migración ni guardan decisiones.
+El contexto de flota continúa siendo la única edición explícita opcional, con
+sus permisos y confirmación existentes. No se añaden consultas por tarjeta.
+
 ## Qué se compara
 
 Se elige una clase, un puesto (patrón o tripulante), un nivel de competición y
