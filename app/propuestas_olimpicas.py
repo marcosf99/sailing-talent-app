@@ -1,21 +1,28 @@
 """Lista corta por procedencia y edad, con evidencias consultables."""
 from datetime import date
 from calendar import monthrange
-from collections import defaultdict
 import pandas as pd
 import streamlit as st
 from services import convocatorias
 from services.contexto_deportivo import ALTURAS_TRIPULANTES
-from app import datos
 
 
-def mostrar(proveedor,fecha,motor,lectura):
-    st.title('Propuestas de transición olímpica')
-    st.write('Elige una embarcación y un puesto para explorar perfiles con resultados registrados.')
+def mostrar(proveedor,fecha,motor,lectura,*,pagina_consulta=None,pagina_seguimiento=None):
+    st.title('Transición olímpica')
+    st.write('Elige el destino, explora los candidatos y añade hasta tres regatistas a tu lista de comparación.')
     st.caption('Son propuestas para observación técnica. El índice resume resultados; no predice talento ni sustituye la decisión de una convocatoria.')
     contexto=lectura((proveedor,'contexto_olimpico',fecha),convocatorias.contexto,motor,fecha)
     catalogo=[c['nombre'] for c in contexto]
-    destino=st.selectbox('Embarcación olímpica',list(convocatorias.DESTINOS),key='olimpica_destino')
+    st.markdown('**1. Elige la embarcación de destino**')
+    if st.session_state.get('olimpica_destino') not in convocatorias.DESTINOS:st.session_state['olimpica_destino']=next(iter(convocatorias.DESTINOS))
+    def elegir_destino(nombre):
+        st.session_state['olimpica_destino']=nombre
+        st.session_state.pop('olimpica_aplicada',None)
+    columnas=st.columns(3)
+    for i,nombre in enumerate(convocatorias.DESTINOS):
+        with columnas[i%3]:
+            st.button(nombre,key='olimpica_barco_'+nombre,width='stretch',type='primary' if st.session_state['olimpica_destino']==nombre else 'secondary',on_click=elegir_destino,args=(nombre,))
+    destino=st.session_state['olimpica_destino']
     config=convocatorias.DESTINOS[destino]
     rol=st.selectbox('Puesto', ['Patron','Tripulante'] if config['doble'] else ['Patron'],
         format_func=lambda v:'Patrón' if v=='Patron' else v,key='olimpica_rol_'+destino)
@@ -24,33 +31,31 @@ def mostrar(proveedor,fecha,motor,lectura):
         with st.expander('Alturas de referencia para tripulantes'):
             st.dataframe(pd.DataFrame([{'Embarcación':d,'Sexo':s,'Mínima (cm)':a,'Recomendada (cm)':f'> {b}','Altura que suma (cm)':f'> {c}'} for (d,s),(a,b,c) in ALTURAS_TRIPULANTES.items() if d==destino]),hide_index=True)
             st.caption('Referencia aportada por el usuario; no es una regla de elegibilidad. Los umbrales recomendada y que suma son estrictos (>). Sin una altura registrada no se atribuye una franja.')
-    fuentes=st.multiselect('Clases de procedencia',catalogo,
-        default=catalogo if rol=='Tripulante' else [c for c in config['procedencias'] if c in catalogo],key='olimpica_fuentes_'+destino+'_'+rol)
+    previstas=catalogo if rol=='Tripulante' else [c for c in config['procedencias'] if c in catalogo]
+    with st.expander('Cambiar clases de procedencia',expanded=not previstas):
+        fuentes=st.multiselect('Clases de procedencia',catalogo,default=previstas,key='olimpica_fuentes_'+destino+'_'+rol)
+    st.caption('Procedencias seleccionadas: '+(', '.join(fuentes) if fuentes else 'ninguna')+'.')
     if not fuentes:
         st.info('Selecciona las clases de procedencia que quieres estudiar. No se presupone una ruta de transición para esta embarcación.')
         return
-    ultimas=[c['ultima'] for c in contexto if c['nombre'] in fuentes and c['ultima']]
-    referencia=max(ultimas) if ultimas else fecha
-    with st.form('propuesta_olimpica'):
-        a,b=st.columns(2)
-        hasta=a.date_input('Evaluar a fecha de',value=referencia,max_value=fecha,key='olimpica_fecha_'+destino)
-        meses=b.selectbox('Periodo de resultados',['Todo el historial',12,24,36,60],
-            format_func=lambda v:v if isinstance(v,str) else f'Últimos {v} meses')
-        sexo=st.selectbox('Sexo del puesto',[None,'Femenino','Masculino'],
-            format_func=lambda v:v or 'Ambos, sin formar parejas') if not config['sexo'] else config['sexo']
-        if config['sexo']:st.caption('Evento olímpico: '+config['sexo'].lower()+'.')
-        if config['doble'] and not config['sexo']:
-            st.caption('470 y Nacra 17 son eventos mixtos. Esta pantalla estudia puestos individuales; no forma una tripulación automáticamente.')
-        exigir=st.checkbox('Exigir experiencia registrada en el mismo puesto',value=rol=='Patron',key='olimpica_exigir_'+destino+'_'+rol) if config['doble'] else False
-        categoria=st.selectbox('Categoría de edad de la convocatoria',[None,17,19,21,23],
-            format_func=lambda v:'Absoluta / sin límite de categoría seleccionado' if v is None else f'Sub{v}',key='olimpica_categoria_'+destino+'_'+rol)
-        st.caption('El plazo de la categoría de edad se muestra separado del límite de la clase de procedencia, cuando esté definido. Una edad simulada solo permite ensayar este filtro.')
-        usar_edad=st.checkbox('Delimitar edad de la convocatoria')
-        a,b=st.columns(2)
-        minima=a.number_input('Edad mínima',0,120,14)
-        maxima=b.number_input('Edad máxima',0,120,25)
-        cupo=st.number_input('Perfiles por franja de altura, sexo y edad' if rol=='Tripulante' else 'Perfiles por grupo de procedencia y edad',1,30,5)
-        aplicar=st.form_submit_button('Generar propuestas',type='primary')
+    with st.expander('2. Fecha y criterios de búsqueda',expanded=not bool(st.session_state.get('olimpica_aplicada'))):
+        with st.form('propuesta_olimpica'):
+            a,b=st.columns(2)
+            hasta=a.date_input('Evaluar a fecha de',value=fecha,max_value=fecha,key='olimpica_fecha_'+destino)
+            meses=b.selectbox('Periodo de resultados',['Todo el historial',12,24,36,60],format_func=lambda v:v if isinstance(v,str) else f'Últimos {v} meses')
+            sexo=st.selectbox('Sexo del puesto',[None,'Femenino','Masculino'],format_func=lambda v:v or 'Ambos, sin formar parejas') if not config['sexo'] else config['sexo']
+            if config['sexo']:st.caption('Evento olímpico: '+config['sexo'].lower()+'.')
+            if config['doble'] and not config['sexo']:st.caption('Evento mixto: se estudian puestos individuales, sin formar parejas automáticamente.')
+            with st.expander('Más criterios: edad y experiencia'):
+                exigir=st.checkbox('Exigir experiencia registrada en el mismo puesto',value=rol=='Patron',key='olimpica_exigir_'+destino+'_'+rol) if config['doble'] else False
+                categoria=st.selectbox('Categoría de edad de la convocatoria',[None,17,19,21,23],format_func=lambda v:'Sin límite de categoría seleccionado' if v is None else f'Sub{v}',key='olimpica_categoria_'+destino+'_'+rol)
+                st.caption('Los plazos de clase y categoría de edad se muestran separados. Los nacimientos simulados solo permiten ensayos.')
+                usar_edad=st.checkbox('Delimitar edad de la convocatoria')
+                a,b=st.columns(2)
+                minima=a.number_input('Edad mínima',0,120,14)
+                maxima=b.number_input('Edad máxima',0,120,25)
+            cupo=st.selectbox('Perfiles por página',[3,6,9,12],index=1)
+            aplicar=st.form_submit_button('Buscar candidatos',type='primary')
     firma=(destino,tuple(fuentes),fecha,rol)
     if aplicar:
         if usar_edad and minima>maxima:
@@ -62,11 +67,17 @@ def mostrar(proveedor,fecha,motor,lectura):
             desde=date(mes//12,mes%12+1,min(hasta.day,monthrange(mes//12,mes%12+1)[1]))
         st.session_state['olimpica_aplicada']=(firma,dict(hasta=hasta,desde=desde,rol=rol,sexo=sexo,
             exigir=exigir,minima=minima if usar_edad else None,maxima=maxima if usar_edad else None,cupo=cupo,categoria=categoria))
+        st.rerun()
     aplicada=st.session_state.get('olimpica_aplicada')
     if not aplicada or aplicada[0]!=firma:
-        st.info('Configura el objetivo y pulsa Generar propuestas.');return
+        st.info('Selecciona el puesto y pulsa Buscar candidatos. Puedes empezar con los criterios propuestos.');return
     p=aplicada[1]
-    st.caption(f"Resultados del {p['desde']:%d/%m/%Y} al {p['hasta']:%d/%m/%Y}. Edad y mediciones referidas a esa fecha. Cambia la fecha para evaluar una convocatoria actual.")
+    st.markdown('**3. Explora y prepara tu lista de comparación**')
+    st.info(destino+' · '+('Patrón' if rol=='Patron' else rol)+' · '+(p['sexo'] or 'Ambos sexos')+(' · Sub'+str(p['categoria']) if p['categoria'] else '')+f" · Evaluación: {p['hasta']:%d/%m/%Y}")
+    st.caption(('Todo el historial' if p['desde']==date(1900,1,1) else 'Desde '+p['desde'].strftime('%d/%m/%Y'))+f" hasta {p['hasta']:%d/%m/%Y}. Edad y mediciones se consultan a esa fecha.")
+    aplicados=['Procedencias: '+', '.join(fuentes),'Edad: '+(f"{p['minima']}–{p['maxima']} años" if p['minima'] is not None else 'sin rango adicional')]
+    if config['doble']:aplicados.append('Exige experiencia en el puesto' if p['exigir'] else 'Permite estudiar un cambio de puesto')
+    st.caption('Criterios aplicados · '+' · '.join(aplicados))
     if rol=='Tripulante':
         def leer_tripulantes(*args):return convocatorias.cargar_evidencias(*args,incluir_sin_resultados=True)
         evidencias=lectura((proveedor,'evidencias_tripulantes',tuple(fuentes),p['desde'],p['hasta']),leer_tripulantes,motor,fuentes,p['desde'],p['hasta'])
@@ -86,53 +97,8 @@ def mostrar(proveedor,fecha,motor,lectura):
         st.write('Índice por resultado: 1.000 internacional, 100 nacional o 10 autonómico, multiplicado por el coeficiente de la clase y dividido entre la raíz del puesto. Los top 10 nacionales e internacionales llevan ×1,25. El índice final es el 70 % del mejor resultado más el 30 % de la media de todos los nacionales e internacionales; si no hay, se usan los autonómicos. Los empates usan mejor resultado y fecha reciente. No ajusta por tamaño de flota ni calidad de rivales.')
         from services.indice_resultados import COEFICIENTES_CLASE
         st.caption('Coeficientes: '+' · '.join(f'{clase} ×{coef:g}' for clase,coef in COEFICIENTES_CLASE.items())+'. Otras clases: ×1.')
-    disponibles={}
-    listas=st.tabs(['Para observación','Datos por confirmar'])
-    for tab,estado in zip(listas,('Para observación','Por confirmar')):
-        with tab:
-            grupos=defaultdict(list)
-            for candidato in propuestas:
-                if candidato['estado']==estado:
-                    grupo=(candidato['franja_altura']+' · '+(candidato.get('sexo') or 'Sexo pendiente'),candidato['grupo_edad']) if rol=='Tripulante' else (candidato['clase'],candidato['grupo_edad'])
-                    grupos[grupo].append(candidato)
-            if not grupos:st.info('No hay perfiles en este apartado con los criterios aplicados.')
-            for (clase,edad),personas in grupos.items():
-                st.subheader(clase+' · '+edad)
-                st.caption(f'{len(personas)} perfiles compatibles; se muestran {min(p["cupo"],len(personas))}.')
-                for persona in personas[:p['cupo']]:
-                    disponibles[persona['dni']]=persona
-                    with st.container(border=True):
-                        st.markdown('**'+persona['nombre']+' '+persona['apellidos']+'**')
-                        st.caption((persona.get('club') or 'Club pendiente')+' · '+(persona.get('federacion') or 'Federación pendiente'))
-                        a,b,c=st.columns(3)
-                        a.metric('Índice de resultados',f"{persona['indice']:.1f}" if persona['regatas'] else 'Sin resultados')
-                        b.metric('Regatas',persona['regatas'])
-                        c.metric('Edad',persona['edad'] if persona['edad'] is not None else 'Pendiente')
-                        if persona.get('edad_simulada'):st.caption('Edad simulada · verificar antes de una convocatoria real')
-                        if persona.get('medicion_simulada'):st.warning('Antropometría simulada: esta franja de altura solo sirve para ensayos.')
-                        mejor=persona['mejor']
-                        if rol=='Tripulante':st.write('Altura registrada: '+(str(persona['altura'])+' cm' if persona.get('altura') is not None else 'Pendiente')+' · '+persona['franja_altura'])
-                        if mejor:st.write(f"Mejor evidencia: {mejor['puesto']}.º · {mejor['competicion']} · {mejor['nivel']} · {mejor['fecha_inicio']:%d/%m/%Y}")
-                        else:st.caption('Sin resultados en el periodo: la propuesta se basa en la altura registrada, no en un rendimiento supuesto.')
-                        mostrar_experiencia(persona)
-                        if persona['pendientes']:st.warning(' · '.join(persona['pendientes']))
-                        if persona['adaptacion']:st.caption('Requiere valorar adaptación al puesto solicitado.')
-                        with st.expander('Resultados y contexto físico'):
-                            st.dataframe(pd.DataFrame([{'Regata':r['competicion'],'Fecha':r['fecha_inicio'],'Nivel':r['nivel'],'Puesto':r['puesto']} for r in persona['evidencias']]),hide_index=True)
-                            st.write('Última medición: '+str(persona.get('fecha_medicion') or 'Sin registrar'))
-                            st.write(' · '.join(f'{etiqueta}: {persona.get(campo) if persona.get(campo) is not None else "Pendiente"} {unidad}' for campo,etiqueta,unidad in [('altura','Altura','cm'),('peso','Peso','kg'),('envergadura','Envergadura','cm')]))
-    st.subheader('Comparar la lista corta')
-    seleccion=st.multiselect('Elige hasta tres perfiles',list(disponibles),max_selections=3,
-        format_func=lambda d:disponibles[d]['nombre']+' '+disponibles[d]['apellidos']+' · '+d)
-    if seleccion:
-        from app import candidatos,consulta_informes
-        comparados=lectura((proveedor,'comparar',p['hasta'],tuple(seleccion)),datos.comparar,motor,seleccion,p['hasta'])
-        if comparados:
-            st.dataframe(candidatos.tabla_comparacion(comparados),hide_index=True,width='stretch')
-            from app import comparacion_deportiva
-            comparacion_deportiva.mostrar(proveedor,p['hasta'],motor,lectura,comparados)
-            candidatos.mostrar_comparacion_fisica(proveedor,p['hasta'],motor,lectura,comparados)
-            consulta_informes.mostrar_comparacion(proveedor,p['hasta'],motor,lectura,comparados)
+    from app import propuestas_vista
+    propuestas_vista.mostrar(proveedor,motor,lectura,propuestas,rol,p,firma,pagina_consulta=pagina_consulta,pagina_seguimiento=pagina_seguimiento)
 
 
 def mostrar_experiencia(persona):

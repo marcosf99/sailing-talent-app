@@ -171,13 +171,14 @@ class Interfaz(unittest.TestCase):
             primera_regata_clase=date(2022,1,1),ultima_regata_clase=date(2022,1,1))
         with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=date(2026,5,1),regatas=1)]),patch.object(s,'cargar_evidencias',return_value=[fila]) as leer:
             at=AppTest.from_string(SCRIPT).run()
-            at.selectbox(key='olimpica_destino').set_value('470').run()
+            at.button(key='olimpica_barco_470').click().run()
             at.selectbox(key='olimpica_rol_470').set_value('Tripulante').run()
             at.selectbox(key='olimpica_categoria_470_Tripulante').set_value(19)
-            next(b for b in at.button if b.label=='Generar propuestas').click().run()
+            next(b for b in at.button if b.label=='Buscar candidatos').click().run()
             self.assertEqual(len(at.exception),0)
             self.assertTrue(leer.call_args.kwargs['incluir_sin_resultados'])
-            self.assertTrue(any(m.value=='Sin resultados' for m in at.metric))
+            self.assertTrue(any('Sin resultados' in m.value for m in at.caption))
+            next(b for b in at.button if b.label=='Ver perfil').click().run()
             self.assertTrue(any('Categoría de edad de la convocatoria:' in c.value for c in at.caption))
             self.assertTrue(any('no un cierre obligatorio' in c.value for c in at.caption))
 
@@ -185,24 +186,25 @@ class Interfaz(unittest.TestCase):
         from app import datos
         with patch.object(s,'contexto',return_value=[]),patch.object(datos,'cargar_clases',return_value=[]),patch.object(datos,'cargar_candidatos',return_value=[]):
             at=AppTest.from_string(SCRIPT).run()
-            at.radio(key='candidatos_vista').set_value('Comparar perfiles').run()
+            at=AppTest.from_string(SCRIPT.replace('candidatos.mostrar(','candidatos.mostrar_comparador(')).run()
             self.assertEqual(len(at.exception),0)
-            self.assertTrue(any(x.value=='Candidatos y comparación' for x in at.title))
+            self.assertTrue(any(x.value=='Comparar regatistas' for x in at.title))
 
     def test_resumen_genera_propuestas_y_separa_pendientes(self):
         with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=date(2026,5,1),regatas=1)]),patch.object(s,'cargar_evidencias',return_value=[evidencia(),evidencia('D2',fecha_nacimiento=None)]) as leer:
             at=AppTest.from_string(SCRIPT).run()
-            at.selectbox(key='olimpica_destino').set_value('470').run()
-            next(b for b in at.button if b.label=='Generar propuestas').click().run()
+            at.button(key='olimpica_barco_470').click().run()
+            next(b for b in at.button if b.label=='Buscar candidatos').click().run()
             self.assertEqual(len(at.exception),0)
-            self.assertEqual([t.label for t in at.tabs],['Para observación','Datos por confirmar'])
-            self.assertTrue(any('Confirmar fecha' in x.value for x in at.warning))
+            self.assertEqual(at.radio(key='olimpica_estado_vista').value,'Todos')
+            at.radio(key='olimpica_estado_vista').set_value('Datos por confirmar').run()
+            self.assertTrue(any('Confirmar fecha' in x.value for x in at.caption))
             self.assertEqual(leer.call_args.args[2],date(1900,1,1))
 
     def test_nacra_sin_ruta_no_inventa_fuentes(self):
         with patch.object(s,'contexto',return_value=[dict(nombre='420',ultima=None,regatas=0)]),patch.object(s,'cargar_evidencias') as leer:
             at=AppTest.from_string(SCRIPT).run()
-            at.selectbox(key='olimpica_destino').set_value('Nacra 17').run()
+            at.button(key='olimpica_barco_Nacra 17').click().run()
             self.assertEqual(len(at.exception),0)
             leer.assert_not_called()
             self.assertTrue(any('ruta de transición' in x.value for x in at.info))

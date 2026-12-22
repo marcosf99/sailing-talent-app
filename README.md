@@ -982,11 +982,14 @@ no escribe datos; el guardado explícito de planes utiliza la tabla de seguimien
 
 ### Navegación horizontal
 
-El menú principal aparece en la cabecera a lo ancho de la aplicación. Consulta de
-regatistas y Candidatos y comparación tienen acceso directo; Gestión deportiva
-agrupa fichas, calidad, mediciones, unidades e informes. Clasificaciones reúne
-la importación y la revisión de participantes. Se conservan las direcciones de
-cada pantalla y el funcionamiento de sus formularios.
+El menú principal aparece en la cabecera a lo ancho de la aplicación. **Inicio**
+presenta entradas por tarea; **Regatistas** consulta fichas y **Seguimiento** reúne
+prioridades y acciones. **Transición olímpica** tiene dos entradas propias:
+Buscar candidatos olímpicos y Comparar regatistas. Gestión deportiva mantiene
+fichas, mediciones, unidades, informes y programas; Clasificaciones mantiene
+importación y revisión de participantes. La consulta tiene la dirección
+`/regatistas`; `/candidatos` conserva las propuestas y la comparación libre está
+en `/comparar-regatistas`. El inicio pasa a ocupar la dirección principal.
 
 La conexión, la fecha de consulta y Actualizar datos están en **Ajustes de
 consulta**, un apartado plegable sobre el contenido. La conexión y la fecha
@@ -1040,27 +1043,34 @@ como en las propuestas; se puede acotar a cinco años, 24 meses o el año de con
 en la exploración. Las fichas sin resultados en el periodo se identifican como tales:
 su presencia responde a los filtros históricos, no a una valoración deportiva.
 
-En **Transición olímpica y comparación**, el modo de propuestas permite estudiar
+En **Transición olímpica → Buscar candidatos olímpicos** se permite estudiar
 ILCA 6/7, 470, 49er/49erFX y Nacra 17 por puesto. Las procedencias son editables;
 si falta una ruta en el catálogo, debe elegirla el usuario. En dobles se puede
 exigir experiencia en el puesto o permitir estudiar su adaptación. No se forman
 tripulaciones ni se guardan convocatorias automáticamente.
 
-Las listas cortas se separan por procedencia y franjas de dos años; el cupo limita
-cada grupo, no representa plazas adjudicadas. Los datos desconocidos de nacimiento,
+Las propuestas se exploran con tarjetas paginadas, un grupo comparable cada vez,
+por procedencia y franjas de dos años (o altura, sexo y edad para tripulantes).
+Las tarjetas permiten consultar un perfil o añadirlo a una lista de hasta tres
+regatistas, conservada entre grupos y páginas. El tamaño de página controla solo
+la presentación, no limita los candidatos ni representa plazas adjudicadas.
+Los datos desconocidos de nacimiento,
 sexo o experiencia quedan en «Datos por confirmar». Las medidas físicas se muestran
 con su fecha, sin límites ideales ni puntuación de talento. Las comparaciones
 antropométricas y los informes existentes siguen disponibles.
 
-La fecha inicial de evaluación es la última regata registrada de las procedencias
-seleccionadas, hasta la fecha de consulta. Esto permite explorar archivos históricos;
-para valorar una convocatoria actual se debe cambiar explícitamente esa fecha.
+La fecha inicial de evaluación es la fecha de consulta seleccionada en la app,
+con todo el historial como periodo inicial. Así se consulta la antropometría
+disponible a esa fecha aunque la última regata sea anterior. Objetivo, fuentes,
+fecha y criterios aplicados quedan visibles sobre las propuestas.
 El índice utiliza la misma [fórmula de mejor resultado y media](docs/indice_resultados.md)
 que la consulta, aplicada dentro de cada grupo de procedencia y edad, con los
 coeficientes de clase y el refuerzo top 10. No corrige tamaño de flota, calidad
 de rivales ni oportunidades de competir.
 La consulta agrega resultados y última medición en una lectura, sin consultas por ficha.
 Estas pantallas son de lectura y no requieren una migración.
+La organización y el uso de la lista corta están en
+[Navegación y propuestas visuales](docs/navegacion_y_propuestas.md).
 
 ## Documentos y filas de clasificación (migración 006)
 

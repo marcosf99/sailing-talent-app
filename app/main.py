@@ -26,6 +26,7 @@ from app import consulta_informes, evolucion as graficos_evolucion
 from app import exploracion_regatistas
 from app import bandeja_prioridades,seguimiento_deportivo
 from app import trayectoria_visual
+from app import inicio
 
 
 st.set_page_config(page_title="Sailing Talent", page_icon="⛵", layout="wide")
@@ -386,11 +387,21 @@ def pagina_consulta():
 
 def pagina_candidatos():
     try:
-        candidatos.mostrar(PROVEEDOR, FECHA, motor(PROVEEDOR), lectura)
+        candidatos.mostrar(PROVEEDOR, FECHA, motor(PROVEEDOR), lectura,pagina_consulta=PAGINA_CONSULTA,pagina_seguimiento=PAGINA_SEGUIMIENTO)
     except (SQLAlchemyError, KeyError, ValueError, OSError):
         st.error("No se pudo completar la consulta de candidatos. Revisa la conexión y pulsa Actualizar datos.")
         if PROVEEDOR == "cloudsql":
             st.info("Comprueba que Cloud SQL Auth Proxy siga abierto.")
+
+
+def pagina_comparador():
+    try:candidatos.mostrar_comparador(PROVEEDOR,FECHA,motor(PROVEEDOR),lectura)
+    except (SQLAlchemyError,KeyError,ValueError,OSError):st.error('No se pudo abrir la comparación. Revisa la conexión y actualiza los datos.')
+
+
+def pagina_inicio():
+    inicio.mostrar(dict(regatistas=PAGINA_CONSULTA,seguimiento=PAGINA_SEGUIMIENTO,
+        propuestas=PAGINA_CANDIDATOS,comparar=PAGINA_COMPARADOR,gestion=PAGINA_GESTION,importar=PAGINA_IMPORTAR),acceso.puede_editar())
 
 
 def pagina_gestion():
@@ -483,12 +494,20 @@ PAGINA_GESTION=st.Page(pagina_gestion,title="Gestión de deportistas",url_path="
 PAGINA_REVISION=st.Page(pagina_revision,title="Revisión de participantes",url_path="revision-participantes")
 PAGINA_ANTROPOMETRIA=st.Page(pagina_antropometria,title="Registros antropométricos",url_path="registros-antropometricos")
 PAGINA_INFORMES=st.Page(pagina_informes,title="Informes técnicos",url_path="informes-tecnicos")
-PAGINA_CONSULTA=st.Page(pagina_consulta,title="Consulta de regatistas",default=True)
+PAGINA_CONSULTA=st.Page(pagina_consulta,title="Regatistas",url_path="regatistas")
+PAGINA_SEGUIMIENTO=st.Page(pagina_prioridades,title="Seguimiento",url_path="prioridades")
+PAGINA_CANDIDATOS=st.Page(pagina_candidatos,title="Buscar candidatos olímpicos",url_path="candidatos")
+PAGINA_COMPARADOR=st.Page(pagina_comparador,title="Comparar regatistas",url_path="comparar-regatistas")
+PAGINA_IMPORTAR=st.Page(pagina_importaciones,title="Importar clasificaciones",url_path="importar-clasificaciones")
 PAGINAS = {
     "": [
+    st.Page(pagina_inicio,title="Inicio",default=True),
     PAGINA_CONSULTA,
-    st.Page(pagina_prioridades,title="Prioridades y seguimiento",url_path="prioridades"),
-    st.Page(pagina_candidatos, title="Transición olímpica y comparación", url_path="candidatos"),
+    PAGINA_SEGUIMIENTO,
+    ],
+    "Transición olímpica": [
+    PAGINA_CANDIDATOS,
+    PAGINA_COMPARADOR,
     ],
     "Gestión deportiva": [
     PAGINA_GESTION,
@@ -498,10 +517,10 @@ PAGINAS = {
     st.Page(pagina_programas, title="Programas de tecnificación", url_path="programas-tecnificacion"),
     ],
     "Clasificaciones": [
-    st.Page(pagina_importaciones, title="Importar clasificaciones", url_path="importar-clasificaciones"),
+    PAGINA_IMPORTAR,
     PAGINA_REVISION,
     ],
 }
 if not acceso.puede_editar():
-    PAGINAS = {"": PAGINAS[""]}
+    PAGINAS = {"": PAGINAS[""],"Transición olímpica":PAGINAS['Transición olímpica']}
 st.navigation(PAGINAS, position="top").run()

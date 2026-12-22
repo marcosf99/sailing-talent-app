@@ -32,6 +32,15 @@ class Bandeja(unittest.TestCase):
         self.assertTrue(any('vencida' in w.value for w in at.warning))
         self.m[2].assert_not_called()
 
+    def test_acceso_desde_propuesta_abre_seguimiento_sin_buscar_agenda(self):
+        self.at.session_state['plan_ficha_solicitada']=('supabase','FUERA500')
+        with patch.object(datos,'cargar_persona_directa',return_value=dict(PERSONA,dni='FUERA500')):
+            at=self.at.run()
+            self.assertEqual(len(at.exception),0)
+            self.m[0].assert_not_called()
+            self.m[1].assert_called_once_with('motor','FUERA500')
+            self.m[2].assert_not_called()
+
     def test_consulta_ve_estado_y_no_formulario(self):
         self.m[4].return_value=False
         at=self.at.run()
