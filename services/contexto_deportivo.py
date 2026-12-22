@@ -45,6 +45,7 @@ def datos_por_completar(persona):
     if persona.get('fecha_nacimiento') is None:pendientes.append('Completar nacimiento')
     elif persona.get('fecha_nacimiento_simulada'):pendientes.append('Verificar nacimiento simulado')
     if not persona.get('fecha_ultima_medicion'):pendientes.append('Registrar antropometría')
+    elif persona.get('medicion_simulada'):pendientes.append('Verificar antropometría simulada')
     elif persona.get('altura') is None:pendientes.append('Completar altura')
     if not persona.get('fecha_ultimo_informe'):pendientes.append('Añadir informe técnico')
     return pendientes

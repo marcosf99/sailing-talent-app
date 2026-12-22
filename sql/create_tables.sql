@@ -92,6 +92,7 @@ CREATE TABLE deportista (
 CREATE TABLE registro_antropometrico (
     id_registro INTEGER GENERATED ALWAYS AS IDENTITY,
     fecha DATE NOT NULL,
+    simulado BOOLEAN NOT NULL DEFAULT FALSE,
     altura NUMERIC(5,2),
     peso NUMERIC(5,2),
     envergadura NUMERIC(5,2),

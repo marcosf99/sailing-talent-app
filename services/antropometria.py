@@ -76,7 +76,7 @@ def crear_registro(engine, campos):
             )
             duplicado = conexion.execute(text("""
                 SELECT id_registro FROM public.registro_antropometrico
-                WHERE dni_deportista=:dni_deportista AND fecha=:fecha
+                WHERE dni_deportista=:dni_deportista AND fecha=:fecha AND simulado=FALSE
                   AND """ + condiciones), datos).first()
             if duplicado:
                 raise ConflictoError("Ya existe una medición con la misma fecha y los mismos valores. No se ha duplicado.")
@@ -113,7 +113,7 @@ def historiales_para_comparar(engine, documentos, fecha_referencia):
         if dni.strip() not in distintos:
             distintos.append(dni.strip())
     consulta = text('''
-        SELECT id_registro, dni_deportista, fecha, altura, peso, envergadura, porcentaje_graso
+        SELECT id_registro, dni_deportista, fecha, altura, peso, envergadura, porcentaje_graso,simulado
         FROM public.registro_antropometrico
         WHERE dni_deportista IN :documentos AND fecha<=:fecha
         ORDER BY fecha, id_registro

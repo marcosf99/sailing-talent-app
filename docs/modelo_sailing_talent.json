@@ -169,6 +169,7 @@
       "atributos": [
         "id_registro",
         "fecha",
+        "simulado",
         "altura",
         "peso",
         "envergadura",

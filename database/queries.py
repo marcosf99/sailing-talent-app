@@ -60,7 +60,7 @@ _PERFILES = """
 WITH mediciones AS (
     SELECT r.*, ROW_NUMBER() OVER (
         PARTITION BY r.dni_deportista
-        ORDER BY r.fecha DESC, r.id_registro DESC
+        ORDER BY r.simulado ASC, r.fecha DESC, r.id_registro DESC
     ) AS orden
     FROM public.registro_antropometrico r
     WHERE r.fecha <= :fecha_referencia
@@ -86,7 +86,7 @@ WITH mediciones AS (
            CAST(EXTRACT(YEAR FROM AGE(CAST(:fecha_referencia AS DATE), d.fecha_nacimiento)) AS INTEGER) AS edad,
            d.id_club, c.nombre AS club, f.id_federacion,
            f.nombre AS federacion, ca.clases_activas,
-           m.id_registro, m.fecha AS fecha_medicion, m.altura, m.peso,
+           m.id_registro, m.fecha AS fecha_medicion, m.simulado AS medicion_simulada, m.altura, m.peso,
            m.envergadura, m.porcentaje_graso,
            COALESCE(r.participaciones, 0) AS participaciones, r.mejor_puesto
     FROM public.deportista d
@@ -176,7 +176,7 @@ def consultar_historial_antropometrico(engine: Engine, dni: str):
     """6. Todas las mediciones, en orden cronológico para representar evolución."""
     return _leer(engine, """
         SELECT id_registro, dni_deportista, fecha, altura, peso,
-               envergadura, porcentaje_graso, talla_camiseta
+               envergadura, porcentaje_graso, talla_camiseta, simulado
         FROM public.registro_antropometrico
         WHERE dni_deportista = :dni
         ORDER BY fecha, id_registro

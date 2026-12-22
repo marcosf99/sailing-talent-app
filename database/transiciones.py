@@ -39,7 +39,7 @@ def cargar_datos(engine, fecha):
         ''',
         'mediciones': '''
             SELECT r.id_registro, r.dni_deportista AS dni, r.fecha,
-                   r.altura, r.peso, r.envergadura, r.porcentaje_graso
+                   r.altura, r.peso, r.envergadura, r.porcentaje_graso,r.simulado
             FROM public.registro_antropometrico r WHERE r.fecha<=:fecha
             ORDER BY r.fecha, r.id_registro
         ''',

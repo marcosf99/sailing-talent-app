@@ -98,7 +98,9 @@ def evolucion(filas, trayectoria=(), persona=None, fecha=None):
         "fecha": "Fecha", "altura": "Altura (cm)", "peso": "Peso (kg)",
         "envergadura": "Envergadura (cm)", "porcentaje_graso": "Grasa corporal (%)",
         "talla_camiseta": "Talla de camiseta",
+        "simulado": "Medición simulada",
     }
+    if any(r.get('simulado') for r in filas):st.warning('Hay mediciones antropométricas simuladas: no describen el físico real del deportista.')
     marco = tabla(filas, columnas)
     disponibles = [columnas[campo] for campo in ('altura', 'peso', 'envergadura', 'porcentaje_graso')
                    if marco[columnas[campo]].notna().any()]
@@ -108,14 +110,15 @@ def evolucion(filas, trayectoria=(), persona=None, fecha=None):
     indicador = st.selectbox("Indicador", disponibles, key="indicador")
     persona = persona or {}
     conocidos = [{'Fecha': r['fecha'], 'Valor': float(r[campo]), 'Registro': r.get('id_registro', i),
+                  'Origen': 'Simulado' if r.get('simulado') else 'Registrado',
                   'Edad al medir': candidatos.edad_en_medicion(persona.get('fecha_nacimiento'), r['fecha'])}
                  for campo, titulo in columnas.items() if titulo == indicador
                  for i, r in enumerate(filas) if r.get(campo) is not None]
-    serie = pd.DataFrame(conocidos).sort_values(['Fecha', 'Registro']).drop_duplicates('Fecha', keep='last')
+    serie = pd.DataFrame(conocidos).sort_values(['Fecha','Origen', 'Registro'],ascending=[True,False,True]).drop_duplicates('Fecha', keep='last')
     grafico = alt.Chart(serie).mark_line(point=True).encode(
         x=alt.X('Fecha:T', axis=alt.Axis(format='%d/%m/%Y', tickCount=6, labelOverlap=True)),
         y=alt.Y('Valor:Q', title=indicador, scale=alt.Scale(zero=False)),
-        tooltip=[alt.Tooltip('Fecha:T', format='%d/%m/%Y'), 'Edad al medir:N', alt.Tooltip('Valor:Q', title=indicador)])
+        tooltip=[alt.Tooltip('Fecha:T', format='%d/%m/%Y'), 'Edad al medir:N','Origen:N', alt.Tooltip('Valor:Q', title=indicador)])
     marcas = graficos_evolucion.marcas(persona, trayectoria, fecha or date.today(),
         f"{persona.get('nombre', '')} {persona.get('apellidos', '')}".strip())
     st.altair_chart(graficos_evolucion.con_clases(grafico, marcas).properties(height=320), use_container_width=True)
@@ -348,6 +351,7 @@ def pagina_consulta():
     c.metric("Última altura", valor(p["altura"], " cm"))
     if p["fecha_medicion"]:
         st.caption(f'Última medición: {p["fecha_medicion"].strftime("%d/%m/%Y")}')
+        if p.get('medicion_simulada'):st.warning('Antropometría simulada para pruebas: verificar medidas antes de una decisión deportiva.')
     st.caption(f'Información consultada hasta el {fecha.strftime("%d/%m/%Y")}.')
 
     resumen, resultados, fisico, informes_tecnicos = st.tabs(["Resumen de trayectoria", "Resultados deportivos", "Evolución física", "Informes técnicos"])

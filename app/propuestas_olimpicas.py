@@ -109,6 +109,7 @@ def mostrar(proveedor,fecha,motor,lectura):
                         b.metric('Regatas',persona['regatas'])
                         c.metric('Edad',persona['edad'] if persona['edad'] is not None else 'Pendiente')
                         if persona.get('edad_simulada'):st.caption('Edad simulada · verificar antes de una convocatoria real')
+                        if persona.get('medicion_simulada'):st.warning('Antropometría simulada: esta franja de altura solo sirve para ensayos.')
                         mejor=persona['mejor']
                         if rol=='Tripulante':st.write('Altura registrada: '+(str(persona['altura'])+' cm' if persona.get('altura') is not None else 'Pendiente')+' · '+persona['franja_altura'])
                         if mejor:st.write(f"Mejor evidencia: {mejor['puesto']}.º · {mejor['competicion']} · {mejor['nivel']} · {mejor['fecha_inicio']:%d/%m/%Y}")

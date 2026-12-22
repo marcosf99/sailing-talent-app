@@ -961,6 +961,9 @@ ediciones simultáneas. Requiere la migración
 `sql/migrations/009_seguimiento_deportista.sql` (incluida en el esquema completo).
 Las instrucciones y criterios están en [Seguimiento de deportistas](docs/seguimiento_deportistas.md).
 
+El conjunto de ensayo incluye [registros antropométricos simulados](docs/antropometria_simulada.md),
+marcados por la migración 011 y diferenciados de las mediciones registradas.
+
 El comparador añade una [comparación deportiva](docs/comparacion_deportiva.md)
 por clase, puesto, nivel y edad al competir, con experiencia registrada y regatas
 compartidas. La posición relativa por tamaño de flota se ofrece solo en

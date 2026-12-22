@@ -13,6 +13,7 @@ def mostrar(contenido,fecha,*,simulada=False):
     sub=st.selectbox('Categoría de edad para contextualizar',[None,17,19,21,23],
         format_func=lambda n:f'Sub{n}' if n else 'Sin categoría de edad seleccionada',key=clave+'_categoria')
     datos=servicio.preparar(contenido,fecha,simulada=simulada,sub=sub)
+    if any(m.get('simulado') and m['fecha']<=fecha for m in contenido.get('mediciones',[])):st.info('La trayectoria incluye mediciones físicas simuladas para probar la aplicación.')
     if not datos['eventos']:
         st.info('Todavía no hay hitos registrados hasta esta fecha. Completa la ficha con resultados, mediciones o informes.');return
     st.markdown('**Etapas por clase**')
