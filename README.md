@@ -1039,6 +1039,13 @@ las fechas. Las pruebas incluyen pantalla, transacción y PostgreSQL temporal.
 
 ## Seguimiento y transición olímpica
 
+Las tarjetas explican por qué observar cada perfil y qué falta comprobar. La
+bandeja **Progresión** detecta mejoras aun sin top 10 mediante dos regatas recientes
+frente a las dos anteriores de la misma clase, nivel y rol. El historial permite
+examinar las cuatro evidencias. No modifica el índice ni estima talento; las edades
+y medidas simuladas siguen identificadas. Los criterios, límites y sugerencias de
+actualización están en [Exploración deportiva](docs/exploracion_deportiva.md).
+
 La consulta abre una exploración por clase, nombre, club o cohorte y muestra hasta
 12 perfiles en tarjetas, ordenados antes del límite. El periodo afecta a los
 resultados valorados, mientras que la trayectoria de clases puede ser histórica.

@@ -5,7 +5,8 @@ import streamlit as st
 from services import seguimiento
 from services.indice_resultados import COEFICIENTES_CLASE, desglose
 from services.contexto_deportivo import datos_por_completar,contexto_clase
-from app import candidatos
+from app import candidatos,senales_seguimiento
+from services.progresion import resumir_resultados
 
 
 def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=()):
@@ -30,8 +31,7 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             if p.get('fecha_nacimiento_simulada'):st.caption('Edad de prueba · nacimiento simulado')
             indice=f"{float(p.get('indice_resultados') or 0):.2f}".replace('.',',')
             st.markdown(f'Índice de resultados: **{indice}**')
-            st.markdown('**Señales para el seguimiento**')
-            for motivo in seguimiento.senales_observacion(p):st.caption(motivo)
+            senales_seguimiento.mostrar(p,fecha)
             pendientes=datos_por_completar(p)
             if pendientes:st.caption('Datos a priorizar: '+' · '.join(pendientes))
             st.write(' · '.join(f'{etiqueta}: {p.get(campo) or "—"}' for campo,etiqueta in
@@ -65,13 +65,21 @@ def mostrar_lista(filas,fecha,*,orden='Resultados ponderados',desde=None,clases=
             column_config={'Índice de resultados':st.column_config.NumberColumn(format='%.2f',
                 help='70 % del mejor resultado + 30 % de la media; pesos de nivel y clase, refuerzo top 10 y filtros actuales.')})
     st.caption('El índice, los recuentos y los mejores puestos usan el periodo y las clases seleccionados. Cada competición cuenta una vez por regatista; en dobles ambos miembros comparten el resultado. Es un orden de resultados registrados, no una estimación del talento: no ajusta por edad, tamaño de flota ni calidad de participantes. Usa los años de nacimiento para comparar edades similares.')
-    st.caption('La mejora de puestos compara dos regatas con las dos anteriores de la misma clase y nivel; no corrige diferencias de flota, condiciones o rivales. Cuatro resultados permiten describir un cambio, no demostrar progresión futura.')
+    st.caption('La mejora de puestos compara dos regatas con las dos anteriores de la misma clase, nivel y rol; no corrige diferencias de flota, condiciones o rivales. Cuatro resultados permiten describir un cambio, no demostrar progresión futura.')
     return filas
 
 
 def mostrar_evolucion_puestos(contenido,fecha,*,desde=None,clases=()):
     filas=seguimiento.serie_puestos(contenido['resultados'],fecha,desde=desde,clases=clases)
     st.subheader('Evolución de puestos')
+    resumen=resumir_resultados(contenido['resultados'],fecha,desde=desde,clases=clases)
+    senales_seguimiento.mostrar(dict(contenido.get('ficha',{}),**resumen),fecha,acciones=False)
+    if resumen['tendencias']:
+        with st.expander('Regatas que sustentan las señales de evolución'):
+            for t in resumen['tendencias']:
+                st.markdown('**'+t['clase_tendencia']+' · '+t['nivel_tendencia']+' · '+('Patrón' if t['rol_tendencia']=='Patron' else t['rol_tendencia'])+'**')
+                st.caption(f"Media anterior {t['media_anterior']:g} → reciente {t['media_reciente']:g}")
+                st.dataframe(pd.DataFrame(t['evidencias_tendencia']).rename(columns={'competicion':'Regata','fecha':'Fecha','puesto':'Puesto','bloque':'Bloque'}),hide_index=True,width='stretch')
     if not filas:
         st.info('No hay puestos válidos en esta selección para representar una evolución.');return
     grupos=sorted({(r['clase'],r['nivel']) for r in filas})

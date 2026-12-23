@@ -4,7 +4,7 @@ La federación dispone de una página «Prioridades y seguimiento» y de un apar
 en cada ficha. Los usuarios de consulta pueden leerlos; solo los editores pueden
 guardar decisiones. No se envían correos ni avisos externos automáticamente.
 
-## Cuatro entradas de trabajo
+## Cinco entradas de trabajo
 
 - **Revisiones y acciones:** agenda de los planes vigentes. Primero revisiones
   anteriores a hoy, después prioridad manual y fecha. Filtros de responsable,
@@ -13,9 +13,14 @@ guardar decisiones. No se envían correos ni avisos externos automáticamente.
 - **Resultados destacados:** hasta doce perfiles con top 10 nacional o
   internacional, ordenados por el índice ya documentado. Usa todo el archivo
   hasta la fecha de consulta; varias clases mantienen la exigencia AND histórica.
-- **Completar datos:** la misma señal deportiva, con nacimiento pendiente o
+- **Progresión:** hasta doce perfiles con mejora del puesto medio, incluso sin
+  top 10. Compara los dos resultados recientes con los dos anteriores por clase,
+  nivel y rol, sin solapar periodos. Se ordena por puestos de mejora y luego por
+  índice; no se interpreta como una clasificación de talento entre clases.
+- **Completar datos:** top 10 o mejora de puestos, con nacimiento pendiente o
   simulado, medición/altura ausente o informe técnico pendiente. Explica las
   carencias sin convertir una fecha simulada en un nacimiento verificado.
+  También admite mediciones o informes con más de 365 días.
 - **Posibles tripulantes:** hasta doce perfiles que alcanzan al menos la altura
   mínima de las referencias aportadas, por destino y sexo. Las clases son
   procedencias alternativas. Se reutilizan las franjas y cohortes de las
@@ -25,6 +30,10 @@ guardar decisiones. No se envían correos ni avisos externos automáticamente.
 
 Las señales se calculan al consultar y no crean planes ni se guardan como
 etiquetas permanentes de talento. Las tarjetas muestran si existe un seguimiento.
+Cada tarjeta explica sus motivos, los límites de la evidencia y las próximas
+comprobaciones sugeridas en «Por qué observar y qué comprobar». La ausencia de
+una señal no demuestra falta de potencial. El detalle del cálculo y las advertencias
+se documentan en [Exploración deportiva](exploracion_deportiva.md).
 Se puede abrir la ficha exacta sin depender de un recorte alfabético de búsqueda.
 Desde la ficha se mantienen los accesos a nacimiento, antropometría e informes.
 

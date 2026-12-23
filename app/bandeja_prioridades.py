@@ -2,7 +2,7 @@
 from datetime import date
 import pandas as pd
 import streamlit as st
-from app import datos,seguimiento_deportivo
+from app import datos,seguimiento_deportivo,senales_seguimiento
 from services import seguimiento,planes_seguimiento as planes,informes,convocatorias
 from services.contexto_deportivo import datos_por_completar
 
@@ -23,7 +23,7 @@ def mostrar(proveedor,fecha,motor,lectura,pagina_consulta=None):
             seguimiento_deportivo.mostrar(proveedor,motor,lectura,directo[1],expandido=True)
         else:st.info('La ficha seleccionada ya no está disponible.')
         return
-    seccion=st.radio('Bandeja',['Revisiones y acciones','Resultados destacados','Completar datos','Posibles tripulantes'],horizontal=True,key='plan_bandeja')
+    seccion=st.radio('Bandeja',['Revisiones y acciones','Resultados destacados','Progresión','Completar datos','Posibles tripulantes'],horizontal=True,key='plan_bandeja')
     filas=[];personas={}
     if seccion=='Revisiones y acciones':
         st.caption('Agenda vigente a fecha de hoy, aunque la consulta deportiva esté situada en una temporada anterior. Primero revisiones vencidas; después prioridad de trabajo y fecha.')
@@ -56,9 +56,13 @@ def mostrar(proveedor,fecha,motor,lectura,pagina_consulta=None):
                 st.caption(f'{pendientes} perfiles sin altura o sexo suficientes para asignar franja. Se muestran hasta 12 con altura mínima, recomendada o que suma. Las referencias son las aportadas al proyecto, no una regla de elegibilidad.')
                 st.caption('Altura primero; dentro de cada franja, sexo y cohorte se usan resultados. Peso y envergadura no puntúan. Las clases aquí son procedencias alternativas; no se exige navegar en todas.')
         else:
-            objetivo='Completar perfiles' if seccion=='Completar datos' else 'Resultados destacados'
-            filas=lectura((proveedor,'bandeja_senales',objetivo,tuple(elegidas),fecha),seguimiento.listar_regatistas,motor,fecha=fecha,clases=elegidas,objetivo=objetivo,limite=12)
-            st.caption('Hasta 12 perfiles ordenados por índice de resultados. La señal requiere un top 10 nacional o internacional. Se estudia todo el historial hasta la fecha de consulta.')
+            objetivo={'Completar datos':'Completar perfiles','Progresión':'Mejora de puestos'}.get(seccion,'Resultados destacados')
+            orden='Mejora de puestos' if seccion=='Progresión' else 'Resultados ponderados'
+            filas=lectura((proveedor,'bandeja_senales',objetivo,orden,tuple(elegidas),fecha),seguimiento.listar_regatistas,motor,fecha=fecha,clases=elegidas,objetivo=objetivo,orden=orden,limite=12)
+            if seccion=='Progresión':
+                st.caption('Hasta 12 perfiles con mejora de puestos, aunque no tengan top 10. Dos regatas recientes frente a las dos anteriores de la misma clase, nivel y rol, sin solapar periodos. Se ordenan por mejora de puestos; no se ajusta por flota o rivales.')
+            else:
+                st.caption('Hasta 12 perfiles ordenados por índice de resultados. Resultados destacados exige un top 10 nacional o internacional; Completar datos también admite mejora de puestos. Se estudia todo el historial hasta la fecha de consulta.')
         if filas:
             estados=lectura((proveedor,'planes_tarjetas',tuple(r['dni'] for r in filas)),planes.listar,motor,documentos=[r['dni'] for r in filas])
             por_dni={r['dni_deportista']:r for r in estados}
@@ -73,9 +77,10 @@ def mostrar(proveedor,fecha,motor,lectura,pagina_consulta=None):
                         st.caption('Índice: '+f"{r['indice']:.1f}" if r['regatas'] else 'Sin resultados valorados')
                         if r.get('edad_simulada'):st.caption('Edad simulada: verificar antes de decidir.')
                         if r.get('medicion_simulada'):st.caption('Altura simulada: perfil de prueba, pendiente de medición real.')
+                        if r.get('explicacion'):senales_seguimiento.mostrar(r,fecha,explicacion=r['explicacion'])
                     else:
                         st.write('Índice de resultados: '+f"{float(r['indice_resultados']):.1f}")
-                        for senal in seguimiento.senales_observacion(r):st.caption(senal)
+                        senales_seguimiento.mostrar(r,fecha)
                         pendientes=datos_por_completar(r)
                         if pendientes:st.caption('Completar: '+' · '.join(pendientes))
                     plan=por_dni.get(r['dni'])

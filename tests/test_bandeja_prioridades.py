@@ -75,3 +75,16 @@ class Bandeja(unittest.TestCase):
         at.checkbox(key='plan_filtro_vencidas').check().run()
         self.assertEqual(self.m[0].call_args.kwargs['responsable'],'T1')
         self.assertTrue(self.m[0].call_args.kwargs['solo_vencidas'])
+
+    def test_bandeja_progresion_filtra_y_explica_sin_escribir(self):
+        self.m[6].return_value=[dict(PERSONA,participaciones=4,top10_nacionales=0,
+            mejora_puestos=16,media_anterior=35,media_reciente=19,clase_tendencia='420',
+            nivel_tendencia='Nacional',rol_tendencia='Patron',fecha_nacimiento_simulada=True)]
+        at=self.at.run()
+        at.radio(key='plan_bandeja').set_value('Progresión').run()
+        self.assertEqual(len(at.exception),0)
+        self.assertEqual(self.m[6].call_args.kwargs['objetivo'],'Mejora de puestos')
+        self.assertEqual(self.m[6].call_args.kwargs['orden'],'Mejora de puestos')
+        self.assertTrue(any('35 → 19' in c.value for c in at.caption))
+        self.assertTrue(any('Nacimiento simulado' in c.value for c in at.caption))
+        self.m[2].assert_not_called()
