@@ -1,5 +1,5 @@
 """Exploración descriptiva del historial; no estima talento ni éxito futuro."""
-from datetime import date
+from datetime import date,timedelta
 from sqlalchemy import Date, text, bindparam
 from database import queries
 from services.indice_resultados import coeficiente_sql, PESO_MEJOR, PESO_MEDIA, REFUERZO_TOP10
@@ -13,7 +13,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     objetivos={'Explorar trayectorias':None,
         'Resultados destacados':'(r.top10_nacionales>0 OR r.top10_internacionales>0)',
         'Experiencia internacional':'r.internacionales>0',
-        'Completar perfiles':'(r.top10_nacionales>0 OR r.top10_internacionales>0)',
+        'Completar perfiles':'(r.top10_nacionales>0 OR r.top10_internacionales>0 OR t.mejora_puestos>0)',
         'Mejora de puestos':'t.mejora_puestos>0'}
     if objetivo not in objetivos:raise ValueError('Selecciona un objetivo deportivo válido.')
     parametros = dict(busqueda=queries._patron(busqueda), fecha=fecha,
@@ -84,7 +84,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     simulada=('COALESCE(d.fecha_nacimiento_simulada,FALSE)' if dialecto=='sqlite' else
         "COALESCE((to_jsonb(d)->>'fecha_nacimiento_simulada')::boolean,FALSE)")
     if objetivo=='Completar perfiles':
-        condiciones.append('(d.fecha_nacimiento IS NULL OR '+simulada+' OR m.fecha IS NULL OR m.simulado OR m.altura IS NULL OR it.fecha_ultimo_informe IS NULL)')
+        parametros['corte_datos']=fecha-timedelta(days=365)
+        condiciones.append('(d.fecha_nacimiento IS NULL OR '+simulada+' OR m.fecha IS NULL OR m.simulado OR m.altura IS NULL OR it.fecha_ultimo_informe IS NULL OR m.fecha<:corte_datos OR it.fecha_ultimo_informe<:corte_datos)')
     coeficiente, pesos_clase = coeficiente_sql()
     parametros.update(pesos_clase)
     parametros.update(indice_peso_mejor=PESO_MEJOR,indice_peso_media=PESO_MEDIA,indice_top10=REFUERZO_TOP10)
@@ -92,7 +93,8 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     sql = ("""
         WITH resultados AS (
             SELECT fp.dni_deportista, co.id_competicion, co.nivel, co.fecha_inicio,cr.nombre AS clase,
-                   MIN(p.posicion_general) AS puesto,
+                   MIN(p.posicion_general) AS puesto, MAX(COALESCE(co.fecha_fin,co.fecha_inicio)) AS fecha_fin,
+                   MIN(COALESCE(fp.rol,'Sin confirmar')) AS rol_min,MAX(COALESCE(fp.rol,'Sin confirmar')) AS rol_max,
                    MAX("""+coeficiente+""") AS coeficiente_clase
             FROM public.forma_parte fp
             JOIN public.participa_en p ON p.id_unidad=fp.id_unidad
@@ -128,21 +130,31 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
                     AVG("""+elegible+""")*:indice_peso_media,0) AS indice_resultados,
                 COUNT("""+elegible+""") AS resultados_valorados
             FROM ordenados GROUP BY dni_deportista
+        ), primeros_registros AS (
+            SELECT fp.dni_deportista,cl.nombre AS clase,MIN(co.fecha_inicio) AS primera_clase
+            FROM public.forma_parte fp JOIN public.participa_en p ON p.id_unidad=fp.id_unidad
+            JOIN public.competicion co ON co.id_competicion=p.id_competicion
+            JOIN public.clase cl ON cl.id_clase=co.id_clase
+            WHERE co.fecha_inicio<=:fecha GROUP BY fp.dni_deportista,cl.nombre
         ), cronologia AS (
-            SELECT *,ROW_NUMBER() OVER (PARTITION BY dni_deportista,clase,nivel
+            SELECT *,rol_min AS rol_tendencia,
+                COUNT(*) OVER (PARTITION BY dni_deportista,clase,nivel,rol_min) AS evidencia_grupo,
+                ROW_NUMBER() OVER (PARTITION BY dni_deportista,clase,nivel,rol_min
                 ORDER BY fecha_inicio DESC,id_competicion DESC) AS reciente
-            FROM resultados WHERE puesto>0
+            FROM resultados WHERE puesto>0 AND rol_min=rol_max AND rol_min IN ('Patron','Tripulante')
         ), comparables AS (
-            SELECT dni_deportista,clase,nivel,MAX(fecha_inicio) AS ultima,
+            SELECT dni_deportista,clase,nivel,rol_tendencia,MAX(evidencia_grupo) AS evidencia_grupo,
+                MIN(fecha_inicio) AS inicio_tendencia,MAX(fecha_inicio) AS fin_tendencia,
+                MAX(fecha_inicio) AS ultima,
                 AVG(CASE WHEN reciente<=2 THEN puesto*1.0 END) AS media_reciente,
                 AVG(CASE WHEN reciente>2 THEN puesto*1.0 END) AS media_anterior
-            FROM cronologia WHERE reciente<=4 GROUP BY dni_deportista,clase,nivel
+            FROM cronologia WHERE reciente<=4 GROUP BY dni_deportista,clase,nivel,rol_tendencia
             HAVING COUNT(*)=4 AND MIN(CASE WHEN reciente<=2 THEN fecha_inicio END)>
-                MAX(CASE WHEN reciente>2 THEN fecha_inicio END)
+                MAX(CASE WHEN reciente>2 THEN fecha_fin END)
         ), tendencias AS (
             SELECT *,media_anterior-media_reciente AS mejora_puestos,
-                ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY ultima DESC,
-                    CASE nivel WHEN 'Internacional' THEN 0 WHEN 'Nacional' THEN 1 ELSE 2 END,clase) AS preferencia
+                ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY CASE WHEN media_anterior>media_reciente THEN 0 ELSE 1 END,ultima DESC,
+                    CASE nivel WHEN 'Internacional' THEN 0 WHEN 'Nacional' THEN 1 ELSE 2 END,clase,rol_tendencia) AS preferencia
             FROM comparables
         ), mediciones AS (
             SELECT dni_deportista,fecha,altura,simulado,ROW_NUMBER() OVER (PARTITION BY dni_deportista ORDER BY simulado ASC,fecha DESC,id_registro DESC) AS orden
@@ -167,6 +179,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
             COALESCE(r.nacionales,0) AS nacionales,COALESCE(r.internacionales,0) AS internacionales,
             COALESCE(r.top10_nacionales,0) AS top10_nacionales,COALESCE(r.top10_internacionales,0) AS top10_internacionales,
             t.clase AS clase_tendencia,t.nivel AS nivel_tendencia,t.media_anterior,t.media_reciente,t.mejora_puestos,
+            t.rol_tendencia,t.inicio_tendencia,t.fin_tendencia,t.evidencia_grupo,h.primera_clase,
             m.fecha AS fecha_ultima_medicion,m.simulado AS medicion_simulada,m.altura,it.fecha_ultimo_informe,
             r.mejor_nacional,r.mejor_internacional,r.mejor_autonomico,r.ultima_regata,
             COALESCE(r.indice_resultados,0) AS indice_resultados,COALESCE(r.mejor_valor,0) AS mejor_valor,
@@ -176,6 +189,7 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
         LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
         LEFT JOIN resumen r ON r.dni_deportista=d.dni
         LEFT JOIN tendencias t ON t.dni_deportista=d.dni AND t.preferencia=1
+        LEFT JOIN primeros_registros h ON h.dni_deportista=d.dni AND h.clase=t.clase
         LEFT JOIN mediciones m ON m.dni_deportista=d.dni AND m.orden=1
         LEFT JOIN informes_tecnicos it ON it.dni_deportista=d.dni
         LEFT JOIN clases cl ON cl.dni_deportista=d.dni
@@ -186,21 +200,14 @@ def listar_regatistas(engine, busqueda='', id_club=None, fecha=None, *,
     if elegidas:consulta=consulta.bindparams(bindparam('clases',expanding=True))
     with engine.connect() as c:
         return [dict(r) for r in c.execute(consulta.columns(
-            fecha_nacimiento=Date(),ultima_regata=Date(),fecha_ultima_medicion=Date(),fecha_ultimo_informe=Date()),parametros).mappings()]
+            fecha_nacimiento=Date(),ultima_regata=Date(),fecha_ultima_medicion=Date(),fecha_ultimo_informe=Date(),
+            inicio_tendencia=Date(),fin_tendencia=Date(),primera_clase=Date()),parametros).mappings()]
 
 
 def senales_observacion(persona):
-    """Razones descriptivas, nunca una predicción ni una probabilidad de talento."""
-    if not persona.get('participaciones'):return ['Sin resultados en el periodo: no hay señal deportiva para valorar.']
-    motivos=[]
-    for campo,etiqueta in [('top10_internacionales','top 10 internacionales'),('top10_nacionales','top 10 nacionales')]:
-        if persona.get(campo):motivos.append(f"{persona[campo]} resultados entre los {etiqueta}.")
-    if persona.get('mejora_puestos') is not None:
-        antes=float(persona['media_anterior']);ahora=float(persona['media_reciente'])
-        motivos.append(f"{persona['clase_tendencia']} · {persona['nivel_tendencia']}: puesto medio {antes:g} → {ahora:g} en las últimas cuatro regatas comparables.")
-    if not motivos and persona.get('internacionales'):motivos.append('Experiencia internacional registrada en la selección.')
-    if not motivos:motivos.append('Trayectoria registrada; revisa los resultados y su contexto antes de priorizar el seguimiento.')
-    return motivos
+    """Compatibilidad con las tarjetas: motivos calculados, sin guardar etiquetas."""
+    from services.progresion import explicar_seguimiento
+    return explicar_seguimiento(persona)['motivos']
 
 
 def serie_puestos(resultados, fecha, *, desde=None, clases=()):

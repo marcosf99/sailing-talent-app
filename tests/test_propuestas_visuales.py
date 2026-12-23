@@ -66,6 +66,8 @@ class PropuestasVisuales(unittest.TestCase):
         at.button(key='olimpica_ver_D1::420').click().run()
         self.assertTrue(any(e.label.startswith('Perfil seleccionado: Ana1') for e in at.expander))
         self.assertTrue(any('Evaluación: 01/11/2026' in i.value for i in at.info))
+        self.assertTrue(any(e.label=='Por qué observar y qué comprobar' for e in at.expander))
+        self.assertTrue(any('Resultado que más aporta' in c.value for c in at.caption))
 
     def test_comparacion_solo_al_solicitarla_y_con_lista_visible(self):
         from app import datos,candidatos,consulta_informes,comparacion_deportiva

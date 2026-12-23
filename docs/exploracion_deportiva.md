@@ -13,10 +13,11 @@ se agrupan en un desplegable; los filtros aplicados siguen visibles fuera de él
 - **Experiencia internacional:** al menos una participación internacional en
   esa selección. Participar no implica por sí mismo mayor talento.
 - **Mejora de puestos:** mejora del puesto medio entre las dos regatas más
-  recientes y las dos anteriores, siempre de la misma clase y nivel.
-- **Completar perfiles:** top 10 nacional o internacional con nacimiento ausente
+  recientes y las dos anteriores, siempre de la misma clase, nivel y rol.
+  No requiere un top 10 y no utiliza la edad para atribuir la señal.
+- **Completar perfiles:** top 10 nacional o internacional o mejora de puestos, con nacimiento ausente
   o simulado, sin medición, con altura ausente en la última medición o sin informe
-  técnico. Se ordenan por el índice deportivo seleccionado, antes del límite de
+  técnico, o medición/informe con más de 365 días. Se ordenan por el índice deportivo seleccionado, antes del límite de
   tarjetas. No se considera completa una ficha por tener una fecha ficticia.
 
 Los objetivos se aplican en la base de datos **antes** de ordenar y limitar a
@@ -29,16 +30,21 @@ sin elegir una clase; la selección de varias clases mantiene el AND histórico.
 Se deduplican las unidades de una misma competición por deportista y se conserva
 el mejor puesto publicado, igual que en el índice existente. Dentro del periodo
 se seleccionan los cuatro resultados más recientes con puesto positivo de cada
-combinación deportista, clase y nivel. Las fechas de las dos regatas recientes
-deben ser posteriores a las de las dos anteriores: un orden técnico entre cuatro
+combinación deportista, clase, nivel y rol. Los roles ausentes o contradictorios
+en una competición impiden usarla para esa comparación, pero no eliminan su resultado
+del historial o índice. El inicio de ambas regatas recientes debe ser posterior
+al final de ambas anteriores: un orden técnico entre cuatro
 resultados del mismo día no constituye una mejora.
 
 `mejora_puestos = media de los dos puestos anteriores − media de los dos recientes`
 
 Un valor positivo indica mejor puesto medio. Si hay varias series comparables
-se presenta la de fecha más reciente; en empate, internacional, nacional y
-autonómico, y finalmente clase. No se busca retrospectivamente la mayor mejora
-para presentar solo una evolución favorable. Sin cuatro resultados válidos no
+se presenta primero una con mejora; entre ellas, la de fecha más reciente. Si ninguna
+mejora, se presenta la más reciente como contexto, sin motivo positivo. En empate,
+internacional, nacional y autonómico, y finalmente clase y rol. En la ficha se
+pueden consultar todos los bloques, incluidos los que no mejoran. No se recorren
+ventanas antiguas de una misma serie para rescatar una mejora pasada: siempre se
+usan sus últimas cuatro regatas válidas. Sin cuatro resultados válidos no
 se atribuye esta señal, aunque el historial siga siendo consultable.
 
 Este indicador **no modifica el índice de resultados** ni normaliza por tamaño
@@ -46,6 +52,39 @@ de flota, nivel de rivales, meteorología o formato de campeonato. Por tanto,
 describe puestos y ayuda a elegir qué trayectorias revisar; no demuestra
 progresión técnica ni predice talento. Una serie incompleta o con tres resultados
 no equivale a falta de potencial.
+
+La primera regata conocida de la clase se obtiene de todo el archivo hasta la
+fecha de consulta, aunque el periodo seleccionado empiece después. Se muestra
+como contexto de experiencia registrada; no prueba el inicio real, no implica
+práctica continua y no divide ni penaliza el índice por años de experiencia.
+
+## Motivos de observación y próximas comprobaciones
+
+Las tarjetas de consulta, la bandeja y las propuestas olímpicas separan:
+
+- **Motivos:** número de top 10 nacionales/internacionales y cambio del puesto
+  medio. En las propuestas para patrón se identifica también la competición que
+  más aporta al índice; para tripulante se explica primero la franja de altura.
+- **Contexto y límites:** clase, nivel, rol, fechas del bloque y número de resultados
+  disponibles; evidencia escasa, ausencia de bloque comparable, nacimiento o
+  antropometría simulados y limitaciones de comparar puestos absolutos.
+- **Comprobaciones sugeridas:** verificar nacimiento, registrar o completar una
+  medición, actualizar mediciones o informes de más de 365 días y valorar
+  adaptación al puesto si corresponde. El umbral de 365 días es una alerta de
+  actualización de información, no un criterio biológico ni de elegibilidad.
+
+El nacimiento simulado no interviene en la señal de mejora de puestos. Los filtros
+y cohortes de edad de las propuestas conservan sus avisos de simulación. La altura
+simulada se explica como ensayo; no acredita adecuación física real. La falta de
+datos no se convierte en menor talento ni el número de participaciones suma puntos.
+Las comprobaciones no crean tareas automáticamente: el técnico decide el plan.
+
+En el historial de resultados hay una tabla con las cuatro regatas de cada bloque,
+sus fechas, puestos y pertenencia al par anterior o reciente. Las explicaciones
+se recalculan con los filtros y no se guardan como etiquetas permanentes.
+No se cambia el índice, no se añaden tablas y no se modifican resultados o decisiones
+de identidad. Se mantiene una sola consulta para el listado y otra para cargar
+las evidencias de las propuestas; no se consultan fichas individualmente por tarjeta.
 
 ## Evidencias en pantalla
 

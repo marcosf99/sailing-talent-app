@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import Date,bindparam,text
 from services.indice_resultados import PESOS_NIVEL as PESOS, valor_resultado, desglose
 from services.contexto_deportivo import contexto_clase,perfil_altura
+from services.progresion import explicar_propuesta
 
 DESTINOS={
  'ILCA 6':dict(sexo='Femenino',doble=False,procedencias=('ILCA 4','ILCA 6')),
@@ -53,9 +54,10 @@ def cargar_evidencias(engine,clases,desde,hasta,federacion=None,club=None,*,incl
         GROUP BY fp.dni_deportista,co.id_clase
     ), resultados AS (
         SELECT fp.dni_deportista,co.id_clase,co.id_competicion,co.nombre competicion,
-            co.fecha_inicio,co.nivel,MIN(p.posicion_general) puesto,
+            co.fecha_inicio,MAX(co.fecha_fin) fecha_fin,co.nivel,MIN(p.posicion_general) puesto,
             MAX(CASE WHEN fp.rol='Patron' THEN 1 ELSE 0 END) patron,
-            MAX(CASE WHEN fp.rol='Tripulante' THEN 1 ELSE 0 END) tripulante
+            MAX(CASE WHEN fp.rol='Tripulante' THEN 1 ELSE 0 END) tripulante,
+            MAX(CASE WHEN fp.rol IN ('Patron','Tripulante') THEN 0 ELSE 1 END) rol_pendiente
         FROM public.participa_en p JOIN public.forma_parte fp USING(id_unidad)
         JOIN public.competicion co USING(id_competicion) JOIN public.clase cl ON cl.id_clase=co.id_clase
         WHERE cl.nombre IN :clases AND co.fecha_inicio BETWEEN :desde AND :hasta
@@ -63,20 +65,25 @@ def cargar_evidencias(engine,clases,desde,hasta,federacion=None,club=None,*,incl
     ), medidas AS (
         SELECT m.*,ROW_NUMBER() OVER(PARTITION BY dni_deportista ORDER BY simulado ASC,fecha DESC,id_registro DESC) orden
         FROM public.registro_antropometrico m WHERE fecha<=:hasta
+    ), informes AS (
+        SELECT dni_deportista,MAX(fecha) AS fecha_ultimo_informe FROM public.informe
+        WHERE fecha<=:hasta GROUP BY dni_deportista
     )
     SELECT d.dni,d.nombre,d.apellidos,d.fecha_nacimiento,'''+simulada+''' AS fecha_nacimiento_simulada,d.sexo,d.id_club,c.nombre club,
         c.id_federacion,f.nombre federacion,cl.nombre clase,cl.numero_tripulantes,r.*,
         h.primera_regata_clase,h.ultima_regata_clase,h.temporadas_clase,
         h.patron_historico,h.tripulante_historico,
-        m.fecha fecha_medicion,m.simulado AS medicion_simulada,m.altura,m.peso,m.envergadura
+        m.fecha fecha_medicion,m.simulado AS medicion_simulada,m.altura,m.peso,m.envergadura,
+        i.fecha_ultimo_informe
     FROM historial h JOIN public.deportista d ON d.dni=h.dni_deportista
     LEFT JOIN resultados r ON r.dni_deportista=h.dni_deportista AND r.id_clase=h.id_clase
     JOIN public.clase cl ON cl.id_clase=h.id_clase
     LEFT JOIN public.club c ON c.id_club=d.id_club LEFT JOIN public.federacion f ON f.id_federacion=c.id_federacion
     LEFT JOIN medidas m ON m.dni_deportista=d.dni AND m.orden=1
+    LEFT JOIN informes i ON i.dni_deportista=d.dni
     '''+(' WHERE '+' AND '.join(condiciones) if condiciones else '')+'''
     ORDER BY d.dni,cl.nombre,r.fecha_inicio,r.id_competicion''').bindparams(bindparam('clases',expanding=True)).columns(
-        fecha_nacimiento=Date(),fecha_inicio=Date(),fecha_medicion=Date(),primera_regata_clase=Date(),ultima_regata_clase=Date())
+        fecha_nacimiento=Date(),fecha_inicio=Date(),fecha_fin=Date(),fecha_medicion=Date(),fecha_ultimo_informe=Date(),primera_regata_clase=Date(),ultima_regata_clase=Date())
     with engine.connect() as c:return [dict(r) for r in c.execute(consulta,parametros).mappings()]
 
 
@@ -156,6 +163,7 @@ def proponer(evidencias,*,destino,fecha,rol='Patron',sexo=None,edad_min=None,eda
             indice=indice,regatas=len(resultados),mejores=mejores,ultima=max((r['fecha_inicio'] for r in resultados),default=None),
             roles=sorted(roles),adaptacion=DESTINOS[destino]['doble'] and rol not in roles,evidencias=valorados,
             mejor=valorados[0] if valorados else None))
+        propuestas[-1]['explicacion']=explicar_propuesta(propuestas[-1],apariciones,fecha)
     if rol=='Tripulante':
         propuestas.sort(key=lambda p:(-(p['nivel_altura'] if p['nivel_altura'] is not None else -1),p.get('sexo') or 'Sin registrar',p['edad'] is None,
             p['edad']//2 if p['edad'] is not None else 0,-p['indice'],p['dni']))

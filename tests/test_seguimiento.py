@@ -302,3 +302,61 @@ class Seguimiento(unittest.TestCase):
         serie=s.serie_puestos([r,dict(r,posicion_general=8),dict(r,id_competicion=2,clase='Optimist'),dict(r,id_competicion=3,fecha_inicio=date(2027,1,1))],date(2026,1,1),clases=['420'])
         self.assertEqual(len(serie),1);self.assertEqual(serie[0]['puesto'],8)
         self.assertEqual(s.serie_puestos([r],date(2026,1,1),desde=date(2026,1,1)),[])
+
+    def test_progresion_sin_top10_entra_en_completar_y_sql_coincide_con_historial(self):
+        from database import queries
+        from services.progresion import resumir_resultados
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            c.exec_driver_sql('UPDATE participa_en SET posicion_general=posicion_general+20')
+        p=self.leer(objetivo='Completar perfiles')[0]
+        self.assertEqual(p['top10_nacionales'],0)
+        self.assertEqual(p['rol_tendencia'],'Patron')
+        historial=queries.consultar_resultados_deportista(self.engine,p['dni'],fecha_referencia=date(2026,11,1))
+        r=resumir_resultados(historial,date(2026,11,1))
+        for campo in ('media_anterior','media_reciente','mejora_puestos','rol_tendencia','inicio_tendencia','fin_tendencia','evidencia_grupo','primera_clase'):
+            self.assertEqual(p[campo],r[campo],campo)
+
+    def test_progresion_excluye_rol_ambiguo_y_periodos_solapados(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            c.exec_driver_sql("UPDATE forma_parte SET rol='Tripulante' WHERE id_unidad=3")
+            c.exec_driver_sql('INSERT INTO participa_en VALUES (2,13,18,NULL,1)')
+        self.assertEqual(self.leer(objetivo='Mejora de puestos'),[])
+        with self.engine.begin() as c:
+            c.exec_driver_sql('DELETE FROM participa_en WHERE id_unidad=2')
+            c.exec_driver_sql("UPDATE competicion SET fecha_fin='2026-03-02' WHERE id_competicion=11")
+        self.assertEqual(self.leer(objetivo='Mejora de puestos'),[])
+
+    def test_primera_clase_no_se_recorta_al_periodo_y_no_hay_consultas_por_persona(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO competicion(id_competicion,nombre,fecha_inicio,fecha_fin,nivel,id_clase) VALUES (30,'Inicio','2024-01-01','2024-01-02','Nacional',2)")
+            c.exec_driver_sql('INSERT INTO participa_en VALUES (3,30,50,NULL,1)')
+        sql=[]
+        event.listen(self.engine,'before_cursor_execute',lambda c,cu,q,p,ctx,m:sql.append(q))
+        p=self.leer(objetivo='Mejora de puestos',desde_resultados=date(2026,1,1))[0]
+        self.assertEqual(p['primera_clase'],date(2024,1,1))
+        self.assertEqual(len(sql),1)
+
+    def test_mejora_positiva_no_desaparece_por_otra_clase_reciente_que_no_mejora(self):
+        self.preparar_progresion()
+        with self.engine.begin() as c:
+            for i,puesto in enumerate((10,20,30,40),20):
+                fecha=f'2026-{i-15:02d}-01'
+                c.exec_driver_sql("INSERT INTO competicion(id_competicion,nombre,fecha_inicio,fecha_fin,nivel,id_clase) VALUES (?,?,?,?, 'Nacional',1)",(i,'Otra serie '+str(i),fecha,fecha))
+                c.exec_driver_sql('INSERT INTO participa_en VALUES (1,?,?,NULL,1)',(i,puesto))
+        r=self.leer(objetivo='Mejora de puestos')[0]
+        self.assertEqual(r['clase_tendencia'],'420')
+        self.assertEqual(r['mejora_puestos'],26)
+
+    def test_perfil_con_datos_antiguos_se_prioriza_sin_declararlos_ausentes(self):
+        from services.progresion import explicar_seguimiento
+        with self.engine.begin() as c:
+            c.exec_driver_sql("INSERT INTO tecnico(dni,nombre,apellidos) VALUES ('T1','Tecnico','Prueba')")
+            c.exec_driver_sql("INSERT INTO registro_antropometrico(fecha,altura,dni_deportista) VALUES ('2025-01-01',180,'D1')")
+            c.exec_driver_sql("INSERT INTO informe(fecha,dni_deportista,dni_tecnico) VALUES ('2025-01-01','D1','T1')")
+        p=next(r for r in self.leer(objetivo='Completar perfiles') if r['dni']=='D1')
+        acciones=explicar_seguimiento(p,date(2026,11,1))['acciones']
+        self.assertIn('Actualizar informe técnico (más de 365 días)',acciones)
+        self.assertNotIn('Añadir informe técnico',acciones)

@@ -198,8 +198,8 @@ def pagina_consulta():
     explicaciones={
         'Explorar trayectorias':'Elige una clase o busca un regatista. Las clases marcadas se combinan con Y.',
         'Resultados destacados':'Al menos un top 10 nacional o internacional en el periodo y las clases de resultados seleccionadas.',
-        'Completar perfiles':'Top 10 nacionales o internacionales con nacimiento por verificar, antropometría incompleta o informe técnico pendiente. La prioridad usa los resultados, sin dar por verificados los nacimientos simulados.',
-        'Mejora de puestos':'Compara las dos regatas más recientes con las dos anteriores de la misma clase y nivel. Se requieren cuatro resultados y periodos sin solapamiento.',
+        'Completar perfiles':'Top 10 nacionales o internacionales o mejora de puestos, con nacimiento por verificar, antropometría incompleta o informe técnico pendiente. La prioridad usa los resultados, sin dar por verificados los nacimientos simulados.',
+        'Mejora de puestos':'Compara las dos regatas más recientes con las dos anteriores de la misma clase, nivel y rol. Se requieren cuatro resultados y periodos sin solapamiento. No exige un top 10.',
         'Experiencia internacional':'Perfiles con resultados internacionales en el periodo y las clases de resultados seleccionadas.'}
     st.caption(explicaciones[objetivo])
 

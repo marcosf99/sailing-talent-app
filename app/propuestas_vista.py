@@ -76,6 +76,9 @@ def mostrar(proveedor,motor,lectura,propuestas,rol,criterios,firma,*,pagina_cons
                 if p.get('edad_simulada'):simulados.append('Edad simulada')
                 if p.get('medicion_simulada'):simulados.append('Medición simulada')
                 if simulados:st.caption(' · '.join(simulados)+' · ensayo')
+                if p.get('explicacion'):
+                    from app import senales_seguimiento
+                    senales_seguimiento.mostrar(p,criterios['hasta'],explicacion=p['explicacion'])
                 if p['pendientes']:st.caption('Pendiente: '+' · '.join(p['pendientes']))
                 if st.button('Ver perfil',key='olimpica_ver_'+clave,width='stretch'):st.session_state['olimpica_detalle']=clave
                 elegida=p['dni'] in lista
@@ -119,6 +122,14 @@ def mostrar(proveedor,motor,lectura,propuestas,rol,criterios,firma,*,pagina_cons
             if detalle['mejor']:
                 r=detalle['mejor'];st.write(f"Por qué aparece: {r['puesto']}.º en {r['competicion']} · {r['nivel']} · {r['fecha_inicio']:%d/%m/%Y}.")
             if rol=='Tripulante':st.write('Referencia física: '+detalle['franja_altura']+'.')
+            if detalle.get('explicacion'):
+                e=detalle['explicacion']
+                st.markdown('**Motivos de la propuesta**')
+                for motivo in e['motivos']:st.write(motivo)
+                for limite in e['limites']:st.caption(limite)
+                for t in e['tendencias']:
+                    st.caption(t['clase_tendencia']+' · '+t['nivel_tendencia']+' · '+('Patrón' if t['rol_tendencia']=='Patron' else t['rol_tendencia']))
+                    st.dataframe(pd.DataFrame(t['evidencias_tendencia']).rename(columns={'competicion':'Regata','fecha':'Fecha','puesto':'Puesto','bloque':'Bloque'}),hide_index=True,width='stretch')
             if detalle['pendientes']:st.warning(' · '.join(detalle['pendientes']))
             if detalle.get('edad_simulada'):st.warning('Edad simulada: verificar el nacimiento antes de una convocatoria real.')
             if detalle.get('medicion_simulada'):st.warning('Antropometría simulada: no describe el físico real.')
