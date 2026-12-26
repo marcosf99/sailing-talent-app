@@ -25,6 +25,11 @@ sin cargar un listado de regatistas ni nuevas estadísticas.
 3. Explorar las tarjetas. El objetivo, sexo, procedencias, fecha, periodo, rango
    de edad y requisito de puesto aplicados permanecen visibles como contexto.
 
+Para 470, 49er y 49erFX se seleccionan por defecto **420 y 29er**, tanto para
+patrones como para tripulantes, siempre que figuren en el catálogo. Las clases
+olímpicas siguen disponibles para seleccionarlas manualmente; no se incluyen
+automáticamente como procedencias de esos tres destinos.
+
 Se mantiene la consulta y el algoritmo de propuestas existentes. Se conserva
 el orden dentro de cada grupo comparable y la separación de edades simuladas.
 No se construye una clasificación global entre clases, edades o franjas físicas.

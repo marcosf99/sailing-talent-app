@@ -31,7 +31,8 @@ def mostrar(proveedor,fecha,motor,lectura,*,pagina_consulta=None,pagina_seguimie
         with st.expander('Alturas de referencia para tripulantes'):
             st.dataframe(pd.DataFrame([{'Embarcación':d,'Sexo':s,'Mínima (cm)':a,'Recomendada (cm)':f'> {b}','Altura que suma (cm)':f'> {c}'} for (d,s),(a,b,c) in ALTURAS_TRIPULANTES.items() if d==destino]),hide_index=True)
             st.caption('Referencia aportada por el usuario; no es una regla de elegibilidad. Los umbrales recomendada y que suma son estrictos (>). Sin una altura registrada no se atribuye una franja.')
-    previstas=catalogo if rol=='Tripulante' else [c for c in config['procedencias'] if c in catalogo]
+    previstas=[c for c in config['procedencias'] if c in catalogo]
+    if rol=='Tripulante' and destino not in ('470','49er','49erFX'):previstas=catalogo
     with st.expander('Cambiar clases de procedencia',expanded=not previstas):
         fuentes=st.multiselect('Clases de procedencia',catalogo,default=previstas,key='olimpica_fuentes_'+destino+'_'+rol)
     st.caption('Procedencias seleccionadas: '+(', '.join(fuentes) if fuentes else 'ninguna')+'.')
