@@ -10,9 +10,9 @@ from services.progresion import explicar_propuesta
 DESTINOS={
  'ILCA 6':dict(sexo='Femenino',doble=False,procedencias=('ILCA 4','ILCA 6')),
  'ILCA 7':dict(sexo='Masculino',doble=False,procedencias=('ILCA 6','ILCA 7')),
- '470':dict(sexo=None,doble=True,procedencias=('420','470')),
- '49er':dict(sexo='Masculino',doble=True,procedencias=('29er','49er')),
- '49erFX':dict(sexo='Femenino',doble=True,procedencias=('29er','49erFX','49er')),
+ '470':dict(sexo=None,doble=True,procedencias=('420','29er')),
+ '49er':dict(sexo='Masculino',doble=True,procedencias=('420','29er')),
+ '49erFX':dict(sexo='Femenino',doble=True,procedencias=('420','29er')),
  'Nacra 17':dict(sexo=None,doble=True,procedencias=('Nacra 15','Nacra 17')),
 }
 
