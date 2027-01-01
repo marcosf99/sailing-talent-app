@@ -1,6 +1,7 @@
 """Pruebas transaccionales locales; SQLite adapta bloqueos de PostgreSQL."""
 from datetime import date,timedelta
 import unittest
+from unittest.mock import patch
 from sqlalchemy import create_engine,event,text
 from services import unidades_competitivas as s
 from services import edad_clases as edades
@@ -133,7 +134,10 @@ class PruebasUnidades(unittest.TestCase):
 
     def test_ilca4_cierre_vencido_y_no_programa_fin_futuro(self):
         with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
-        ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
+        # Este escenario empieza antes del cierre; no depende del año real.
+        with patch('services.edad_clases.date',wraps=date) as calendario:
+            calendario.today.return_value=date(2026,11,1)
+            ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva')[0]['fecha_fin'])
         self.assertEqual(edades.cerrar_vencidas(self.engine,date(2026,12,31))['cerradas'],[])
         self.assertEqual(edades.cerrar_vencidas(self.engine,date(2027,1,1))['cerradas'],[ident])
@@ -142,7 +146,9 @@ class PruebasUnidades(unittest.TestCase):
     def test_ilca4_nacimiento_desconocido_y_cierre_manual_conservados(self):
         s.crear_unidad(self.engine,{**self.campos,'id_clase':3,'patron':'D3'})
         with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
-        ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
+        with patch('services.edad_clases.date',wraps=date) as calendario:
+            calendario.today.return_value=date(2026,11,1)
+            ident=s.crear_unidad(self.engine,{**self.campos,'id_clase':3})
         s.finalizar_unidad(self.engine,ident,date(2026,5,1))
         self.assertEqual(edades.cerrar_vencidas(self.engine,date(2027,1,1))['cerradas'],[])
         self.assertIsNone(self.consulta('SELECT fecha_fin FROM unidad_competitiva WHERE id_unidad=1')[0]['fecha_fin'])

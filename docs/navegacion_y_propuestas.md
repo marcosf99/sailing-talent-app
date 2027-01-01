@@ -22,7 +22,7 @@ sin cargar un listado de regatistas ni nuevas estadísticas.
    en apartados desplegables. Buscar candidatos aplica los criterios y repliega
    la configuración. La fecha inicial corresponde a la fecha de consulta de la
    app, no a una última regata implícita; se usa todo el historial por defecto.
-3. Explorar las tarjetas. El objetivo, sexo, procedencias, fecha, periodo, rango
+3. Explorar la vista compacta o elegir Tarjetas. El objetivo, sexo, procedencias, fecha, periodo, rango
    de edad y requisito de puesto aplicados permanecen visibles como contexto.
 
 Para 470, 49er y 49erFX se seleccionan por defecto **420 y 29er**, tanto para
@@ -45,12 +45,37 @@ un patrón puede aparecer en más de una procedencia.
 La paginación muestra 3, 6, 9 o 12 perfiles por página y permite recorrer todos
 los candidatos de cada grupo, en lugar de ocultar los que excedan un cupo. Las
 tarjetas presentan el motivo principal, índice o franja física y datos pendientes.
-Ver perfil abre un único detalle bajo las tarjetas, con experiencia, plazos,
+Ver perfil abre un único detalle bajo la tabla o tarjetas, con experiencia, plazos,
 evidencias y accesos a la ficha completa y al seguimiento del regatista.
+
+## Vista compacta
+
+Es la presentación inicial y muestra una fila por candidato del grupo y página
+seleccionados. Incluye edad (con aviso de simulación), índice, progresión de puestos,
+experiencia registrada, procedencia, club y comprobaciones pendientes. Para tripulantes
+sitúa antes del índice la altura, franja de referencia, origen real/simulado y fecha
+de medición. La ausencia de medidas o resultados no se presenta como cero.
+«Mostrar más datos en la tabla» añade roles registrados, estado, número de regatas
+y última regata. No recalcula ni modifica el orden deportivo o las propuestas.
+
+Solo las casillas «Comparar» son editables. Se marcan los candidatos y se pulsa
+«Aplicar selección» para actualizar la lista. Las personas de otras páginas o
+grupos se conservan; desmarcar retira únicamente las de la página visible. Si el
+total supera tres, se explica el límite y no se aplica ninguna parte del cambio.
+La identidad se conserva por identificador y procedencia, sin depender del nombre
+ni de la posición de la fila. Un mismo deportista no se duplica entre procedencias.
+
+El selector «Perfil para consultar» y «Ver perfil seleccionado» abren las mismas
+evidencias, motivos y accesos de la vista de tarjetas, sin cargar comparaciones
+hasta que el usuario las solicita. Cambiar de presentación conserva la lista y
+los filtros; las casillas se sincronizan con los cambios hechos desde las tarjetas.
+Las ediciones sin aplicar no constituyen una selección guardada: se deben aplicar
+antes de cambiar de página, grupo, presentación o datos visibles de la tabla.
 
 ## Lista para comparar
 
-Cada tarjeta tiene Añadir a comparación o Quitar de comparación. Se permiten
+Cada tarjeta tiene Añadir a comparación o Quitar de comparación; la vista compacta
+ofrece casillas y Aplicar selección. Se permiten
 hasta tres personas, sin duplicarlas por varias procedencias. La lista se
 conserva al cambiar de grupo, estado, búsqueda o página, y al cambiar únicamente
 el tamaño de página. Guarda la procedencia desde la que se eligió al regatista.

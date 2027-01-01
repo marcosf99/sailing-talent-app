@@ -1,6 +1,7 @@
 """Resultado visible en ficha, importación parcial y conflictos sin bases reales."""
 from datetime import date
 import unittest
+from unittest.mock import patch
 from sqlalchemy import event, text
 
 import test_importaciones as fixtures
@@ -497,7 +498,9 @@ class ResultadosImportados(unittest.TestCase):
         with self.assertRaisesRegex(ValidacionError,'ILCA 4.*17'):self.aplicar()
         self.assertEqual(self.contar('participa_en'),0)
         with self.engine.begin() as c:c.exec_driver_sql("UPDATE deportista SET fecha_nacimiento='2009-12-31' WHERE dni='D1'")
-        self.assertEqual(self.aplicar(),1)
+        with patch('services.edad_clases.date',wraps=date) as calendario:
+            calendario.today.return_value=date(2026,11,1)
+            self.assertEqual(self.aplicar(),1)
         with self.engine.connect() as c:self.assertIsNone(c.execute(text('SELECT fecha_fin FROM unidad_competitiva')).scalar_one())
 
 

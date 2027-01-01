@@ -1060,9 +1060,9 @@ si falta una ruta en el catálogo, debe elegirla el usuario. En dobles se puede
 exigir experiencia en el puesto o permitir estudiar su adaptación. No se forman
 tripulaciones ni se guardan convocatorias automáticamente.
 
-Las propuestas se exploran con tarjetas paginadas, un grupo comparable cada vez,
+Las propuestas se exploran con una vista compacta inicial o tarjetas paginadas, un grupo comparable cada vez,
 por procedencia y franjas de dos años (o altura, sexo y edad para tripulantes).
-Las tarjetas permiten consultar un perfil o añadirlo a una lista de hasta tres
+La tabla permite seleccionar mediante casillas y las tarjetas permiten consultar un perfil o añadirlo a una lista de hasta tres
 regatistas, conservada entre grupos y páginas. El tamaño de página controla solo
 la presentación, no limita los candidatos ni representa plazas adjudicadas.
 Los datos desconocidos de nacimiento,
