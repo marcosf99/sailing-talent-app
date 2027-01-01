@@ -1,4 +1,4 @@
-"""Tarjetas paginadas y lista corta estable para explorar propuestas olímpicas."""
+"""Vista compacta o tarjetas paginadas con una lista corta compartida."""
 from collections import defaultdict
 from math import ceil
 import unicodedata
@@ -30,6 +30,7 @@ def mostrar(proveedor,motor,lectura,propuestas,rol,criterios,firma,*,pagina_cons
     a,b=st.columns([2,3])
     estado=a.radio('Qué perfiles ver',['Todos','Para observación','Datos por confirmar'],horizontal=True,key='olimpica_estado_vista')
     busqueda=b.text_input('Buscar entre las propuestas',placeholder='Nombre, apellidos o club',key='olimpica_busqueda_vista')
+    vista=st.radio('Presentación',['Vista compacta','Tarjetas'],horizontal=True,key='olimpica_presentacion')
     grupos=defaultdict(list)
     for p in propuestas:
         if estado!='Todos' and p['estado']!=('Por confirmar' if estado=='Datos por confirmar' else estado):continue
@@ -57,43 +58,47 @@ def mostrar(proveedor,motor,lectura,propuestas,rol,criterios,firma,*,pagina_cons
         if siguiente.button('Siguiente',disabled=numero==paginas,key='olimpica_siguiente'):
             st.session_state['olimpica_pagina_vista']=numero+1;st.rerun()
         visibles=personas[(numero-1)*por_pagina:numero*por_pagina]
-        columnas=st.columns(min(3,len(visibles)))
-        for i,p in enumerate(visibles):
-            clave=p['dni']+'::'+p['clase']
-            with columnas[i%len(columnas)].container(border=True):
-                st.markdown('**'+p['nombre']+' '+p['apellidos']+'**')
-                st.caption(p.get('club') or 'Club pendiente')
-                st.caption((str(p['edad'])+' años' if p['edad'] is not None else 'Edad pendiente')+' · '+('Datos por confirmar' if p['estado']=='Por confirmar' else 'Para observación'))
-                if rol=='Tripulante':
-                    st.markdown('**'+p['franja_altura']+'**')
-                    st.write(str(p['altura'])+' cm' if p.get('altura') is not None else 'Altura pendiente')
-                else:st.markdown(f"**Índice: {p['indice']:.1f}**")
-                if p['mejor']:
-                    r=p['mejor'];st.write(f"{r['puesto']}.º · {r['nivel']} · {r['clase']}")
-                else:st.caption('Sin resultados en el periodo')
-                if rol=='Tripulante':st.caption(f"Índice: {p['indice']:.1f}" if p['regatas'] else 'Índice sin resultados')
-                simulados=[]
-                if p.get('edad_simulada'):simulados.append('Edad simulada')
-                if p.get('medicion_simulada'):simulados.append('Medición simulada')
-                if simulados:st.caption(' · '.join(simulados)+' · ensayo')
-                if p.get('explicacion'):
-                    from app import senales_seguimiento
-                    senales_seguimiento.mostrar(p,criterios['hasta'],explicacion=p['explicacion'])
-                if p['pendientes']:st.caption('Pendiente: '+' · '.join(p['pendientes']))
-                if st.button('Ver perfil',key='olimpica_ver_'+clave,width='stretch'):st.session_state['olimpica_detalle']=clave
-                elegida=p['dni'] in lista
-                if st.button('Quitar de comparación' if elegida else 'Añadir a comparación',key='olimpica_elegir_'+clave,
-                    disabled=not elegida and len(lista)>=3,width='stretch',type='primary' if elegida else 'secondary'):
-                    st.session_state['olimpica_lista']=[d for d in lista if d!=p['dni']] if elegida else lista+[p['dni']]
-                    st.session_state.setdefault('olimpica_lista_perfiles',{})[p['dni']]=clave
-                    st.session_state.pop('olimpica_comparando',None);st.rerun()
+        if vista=='Vista compacta':
+            from app import propuestas_compactas
+            propuestas_compactas.mostrar(visibles,lista,rol,(filtro,numero))
+        else:
+            columnas=st.columns(min(3,len(visibles)))
+            for i,p in enumerate(visibles):
+                clave=p['dni']+'::'+p['clase']
+                with columnas[i%len(columnas)].container(border=True):
+                    st.markdown('**'+p['nombre']+' '+p['apellidos']+'**')
+                    st.caption(p.get('club') or 'Club pendiente')
+                    st.caption((str(p['edad'])+' años' if p['edad'] is not None else 'Edad pendiente')+' · '+('Datos por confirmar' if p['estado']=='Por confirmar' else 'Para observación'))
+                    if rol=='Tripulante':
+                        st.markdown('**'+p['franja_altura']+'**')
+                        st.write(str(p['altura'])+' cm' if p.get('altura') is not None else 'Altura pendiente')
+                    else:st.markdown(f"**Índice: {p['indice']:.1f}**")
+                    if p['mejor']:
+                        r=p['mejor'];st.write(f"{r['puesto']}.º · {r['nivel']} · {r['clase']}")
+                    else:st.caption('Sin resultados en el periodo')
+                    if rol=='Tripulante':st.caption(f"Índice: {p['indice']:.1f}" if p['regatas'] else 'Índice sin resultados')
+                    simulados=[]
+                    if p.get('edad_simulada'):simulados.append('Edad simulada')
+                    if p.get('medicion_simulada'):simulados.append('Medición simulada')
+                    if simulados:st.caption(' · '.join(simulados)+' · ensayo')
+                    if p.get('explicacion'):
+                        from app import senales_seguimiento
+                        senales_seguimiento.mostrar(p,criterios['hasta'],explicacion=p['explicacion'])
+                    if p['pendientes']:st.caption('Pendiente: '+' · '.join(p['pendientes']))
+                    if st.button('Ver perfil',key='olimpica_ver_'+clave,width='stretch'):st.session_state['olimpica_detalle']=clave
+                    elegida=p['dni'] in lista
+                    if st.button('Quitar de comparación' if elegida else 'Añadir a comparación',key='olimpica_elegir_'+clave,
+                        disabled=not elegida and len(lista)>=3,width='stretch',type='primary' if elegida else 'secondary'):
+                        st.session_state['olimpica_lista']=[d for d in lista if d!=p['dni']] if elegida else lista+[p['dni']]
+                        st.session_state.setdefault('olimpica_lista_perfiles',{})[p['dni']]=clave
+                        st.session_state.pop('olimpica_comparando',None);st.rerun()
     else:st.info('No hay perfiles con esta búsqueda o estado. Cambia esos filtros; tu lista para comparar se conserva.')
     claves_visibles={p['dni']+'::'+p['clase'] for p in visibles}
     if st.session_state.get('olimpica_detalle') not in claves_visibles:st.session_state.pop('olimpica_detalle',None)
     detalle_contenedor=st.container()
     st.divider()
     st.subheader(f'Lista para comparar · {len(lista)} de 3')
-    st.caption('Añade perfiles desde las tarjetas. La lista se mantiene al cambiar de grupo, página o búsqueda; se reinicia al aplicar otro objetivo o criterios.')
+    st.caption('Añade perfiles desde la tabla o las tarjetas. La lista se mantiene al cambiar de grupo, página o búsqueda; se reinicia al aplicar otro objetivo o criterios.')
     if lista:
         for columna,dni in zip(st.columns(len(lista)),lista):
             with columna.container(border=True):

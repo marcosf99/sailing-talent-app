@@ -26,6 +26,7 @@ class PropuestasVisuales(unittest.TestCase):
         self.at.run()
         self.at.button(key='olimpica_barco_470').click().run()
         next(b for b in self.at.button if b.label=='Buscar candidatos').click().run()
+        self.at.radio(key='olimpica_presentacion').set_value('Tarjetas').run()
         self.assertEqual(len(self.at.exception),0)
         return self.at
 
